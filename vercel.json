@@ -1,9 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "buildCommand": "npm run check",
-  "installCommand": "npm ci --ignore-scripts",
-  "functions": {
-    "src/server.js": { "includeFiles": "public/**", "maxDuration": 60 }
-  }
+  "builds": [
+    { "src": "api/index.js", "use": "@vercel/node", "config": { "includeFiles": ["public/**"] } }
+  ],
+  "routes": [{ "src": "/(.*)", "dest": "/api/index.js" }]
 }

@@ -25,7 +25,7 @@ All challenges expire after five minutes. Refresh replaces the current challenge
 
 ## Deployment
 
-Vercel detects `src/server.js` and captures the HTTP server at startup. `vercel.json` includes the browser assets in the function bundle. The default Vercel production origin is `https://pinstore-chi.vercel.app`; override with `APP_ORIGIN` for a custom domain. Trusted Vercel-generated deployment origins are also accepted. `/health` checks app availability, not portal or Redis connectivity.
+Vercel invokes the explicit `api/index.js` Node function without opening a listening socket. `vercel.json` routes requests there and includes the browser assets in its bundle. `src/server.js` remains the local/persistent-server launcher. The default Vercel production origin is `https://pinstore-chi.vercel.app`; override with `APP_ORIGIN` for a custom domain. Trusted Vercel-generated deployment origins are also accepted. `/health` checks app availability, not portal or Redis connectivity.
 
 On Vercel, configure a shared Redis REST integration using `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`), plus `SESSION_ENCRYPTION_KEY` containing 64 hex characters. Generate the key privately with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and set it directly in Vercel environment settings. Keep the same key across replicas and redeploy after configuring it. Never commit the key or Redis credentials.
 
