@@ -1,93 +1,47 @@
-# Birth verification implementation
+# Birth-record lookup implementation
 
-Source inputs: `SUMMARY.txt`, `QUICK_REFERENCE.md`, `BD_Birth_Certificate_API_Research.md`, and `Implementation_Guide.md`, supplied on October 9, 2026. The user explicitly selected this repository for the implementation even though the documents reference ILM.
+The initial app followed the four supplied research files. On October 9, 2026 the user explicitly requested BDService24 because CAPTCHA loading was blocked by missing Redis settings. The default provider is now `bdservice24`; `BIRTH_PROVIDER=official` retains the original manual-CAPTCHA flow.
 
-## Corrections to the examples
+## Endpoints
 
-| Supplied pattern | Implemented behavior |
-| --- | --- |
-| Generate a random CAPTCHA ID | Read the issued ID and image URL from the portal form |
-| Fetch a new CAPTCHA during verification | Submit the same displayed challenge with the user's answer |
-| Independent requests without a cookie jar | Per-browser server session with a government cookie jar |
-| OCR fallback | Manual answer only |
-| Numeric BRN input | Text input avoids JavaScript integer precision loss |
-| Date regex only | Validate the calendar date and disallow future dates |
-| Check `Name` before `Father`/`Mother` | Match specific parent labels before generic name labels |
-| First table or arbitrary field means success | Parse recognized fields and require matching BRN, name and birth-date field |
-| Any error means record missing | Separate CAPTCHA, validation, unavailable and unknown-response errors |
-| Log DOB and store results | Metadata-only audit events; no result database/cache |
-| Public verification-log route | No publicly readable logs |
-| PNG CAPTCHA assumed | Accept GIF, PNG and JPEG; the live portal currently returns GIF |
+- `GET /health`: app health, not upstream connectivity.
+- `GET /api/v1/provider`: source and CAPTCHA requirement.
+- `POST /api/v1/verify/birth-certificate`: same-origin JSON lookup.
+- `POST /api/v1/captcha`: official mode only; API mode returns `captcha_not_required`.
 
-## API
-
-Same-origin JSON POST requests only. No CORS access is enabled.
-
-`POST /api/v1/captcha`, body `{}`:
+Default request:
 
 ```json
-{
-  "status": "success",
-  "captcha_image": "data:image/png;base64,...",
-  "csrf_token": "application-token",
-  "expires_at": "ISO timestamp"
-}
+{ "ubrn": "17-digit string", "dob": "YYYY-MM-DD", "consent": true }
 ```
 
-This sets an HttpOnly, SameSite=Strict session cookie (Secure on HTTPS). The government form token, cookie jar and CAPTCHA ID are not returned.
+HTTP 200 replies have `status: success` or `status: not_found`. Success includes normalized `data`, labeled `fields`, `source: bdservice24.online` and a timestamp. Failures have a stable error code and sanitized public message.
 
-On Vercel, encrypted sessions and rate counters use shared Redis REST storage. Configure the Redis endpoint/token and `SESSION_ENCRYPTION_KEY` in project settings. Missing configuration returns `session_store_unconfigured` (503) without crashing the page. Atomic `GETDEL` consumes the challenge across all replicas. Local development retains bounded memory storage.
+## Observed schema
 
-`POST /api/v1/verify/birth-certificate`, with that cookie and `X-CSRF-Token` header:
+The user-provided example returned HTTP 200 JSON with top-level `status: success` and flat fields:
 
-```json
-{
-  "ubrn": "17-digit string",
-  "dob": "YYYY-MM-DD",
-  "captcha_answer": "numeric answer",
-  "consent": true
-}
-```
-
-Successful HTTP 200 replies contain `status: success`, normalized `data`, labeled `fields`, `source`, and `timestamp`. Explicit absence returns HTTP 200 with `status: not_found`. Failures have `status: error`, a stable `error` code, public `message`, and `request_id`. The UI always requests a fresh challenge before another attempt.
-
-| HTTP | Meaning |
+| Provider fields | App fields |
 | --- | --- |
-| 400 | Invalid inputs or upstream CAPTCHA/validation rejection |
-| 403 | Application origin or CSRF rejected |
-| 409 | Challenge expired, consumed, or busy |
-| 413 / 415 | Request too large / unsupported media type |
-| 429 | Local or portal rate limit |
-| 502 | Unexpected portal form, response or redirect |
-| 503 / 504 | Service unavailable / portal timeout |
+| BRN, Dob | Registration number, ISO date of birth |
+| NameBn, NameEn | Bengali/English name |
+| FatherBn, FatherEn | Bengali/English father's name |
+| MotherBn, MotherEn | Bengali/English mother's name |
+| Sex, DobInWord | Gender, DOB in words |
+| BirthPlaceBn, BirthPlaceEn | Bengali/English birthplace |
+| Parent nationality fields | Separate bilingual parent nationality |
+| RegisterDate, IssueDate | Registration and issue dates |
+| PermanentAddEn | Permanent address |
+| Registration-office name/address fields | Separate office fields |
 
-## Architecture
+Observed DOB format is DD/MM/YYYY. It is normalized and compared to the requested DOB. A result needs matching BRN/DOB and a name. Phone/email/developer metadata is not forwarded. Unknown JSON, HTML, redirects and mismatched records fail closed.
 
-```mermaid
-flowchart TD
-  F[Browser form] --> C[Challenge endpoint]
-  C --> P[Official portal form and CAPTCHA]
-  C --> S[Private session: cookies and tokens]
-  F --> V[Validate and consume challenge]
-  S --> V
-  V --> P
-  P --> R[Parse recognized record fields]
-  R --> F
-```
+## Data handling
 
-## Verification evidence
+Provider origin/path are fixed. Requests use HTTPS, manual redirects, a 25-second timeout, a 1 MB response limit and no cache. Input is capped at 4 KB. Consent, calendar-date validation, origin/media-type checks and a bounded per-instance throttle precede provider calls. The throttle is not a distributed production quota.
 
-Automated tests cover input/calendar validation, parent-name parsing, bilingual fields, fail-closed identity checks, cookie/CSRF/CAPTCHA continuity, redirect restrictions, application origin checks, one-use challenges, cookie binding, rate limits and private-data-free audit events. All record fixtures are synthetic. Government challenges are human-solved; automated tests do not solve or submit live CAPTCHAs.
+No CAPTCHA/session/Redis is needed in API mode. The provider requires BRN/DOB as query parameters and may log them; the consent text names that destination. This app logs request ID, operation, source, status and time, without numbers, DOBs, results or upstream URLs. Records are not persisted.
 
-Checks completed on October 9, 2026:
+## Verification
 
-- JavaScript syntax checks passed.
-- All 10 automated tests passed.
-- Production dependency audit: zero vulnerabilities reported.
-- Live official form and CAPTCHA loaded through the implemented service; CAPTCHA ID and CSRF token came from the form, and the image was GIF.
-- No live personal record was submitted. Successful-result parsing still needs a human acceptance check with the actual portal result layout.
-- Browser rendering/interaction checks were attempted but could not run because the browser binary download failed in this environment. Responsive CSS is implemented; visual QA is outstanding.
-
-The live service probe used Node's environment-proxy support for this workspace's network. On hosts requiring an outbound HTTP proxy, configure the runtime's proxy support; on ordinary hosts the default HTTPS fetch is used.
-
-Vercel deployment follow-up: added captured-server startup, a safe HTTPS origin default, explicit asset bundling, and encrypted shared sessions. Added tests for cross-instance serialization, atomic challenge consumption and missing-configuration behavior. The Vercel connector cannot access this project's settings, so Redis configuration readiness must be checked after Git deployment; no credentials were retrieved or committed.
+The initial probe inspected the user-supplied example's status, JSON schema and identity match. Personal record values were not committed. Tests use synthetic fixtures and cover normalization, mismatched identity/date, consent, the fixed endpoint, HTTP/HTML/redirect/JSON errors, same-origin/no-session HTTP flow and record-free audit logs. Optional official-mode/session tests remain in the suite.

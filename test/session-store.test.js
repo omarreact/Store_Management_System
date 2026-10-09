@@ -38,7 +38,7 @@ test('shared encrypted state survives separate instances and can only be consume
 });
 test('missing production store configuration does not crash the homepage or health endpoint', async () => {
   const origin = 'https://pinstore-chi.vercel.app';
-  const server = createApp({ origin, store: new RedisSessionStore({}), audit: () => {} });
+  const server = createApp({ origin, provider: 'official', store: new RedisSessionStore({}), audit: () => {} });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   try {

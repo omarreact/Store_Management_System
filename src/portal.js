@@ -5,14 +5,14 @@ export const PORTAL = 'https://everify.bdris.gov.bd';
 export class AppError extends Error {
   constructor(code, message, status = 400) { super(message); this.code = code; this.status = status; }
 }
-export function validateInput(input) {
+export function validateInput(input, { requireCaptcha = true } = {}) {
   if (!input || typeof input !== 'object' || !/^[0-9]{17}$/.test(input.ubrn ?? '') || typeof input.ubrn !== 'string')
     throw new AppError('invalid_ubrn', 'Enter a 17-digit birth registration number.');
   const dob = input.dob;
   const date = typeof dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dob) ? new Date(dob + 'T00:00:00Z') : null;
   if (!date || Number.isNaN(+date) || date.toISOString().slice(0, 10) !== dob || dob < '1900-01-01' || date > new Date())
     throw new AppError('invalid_dob', 'Enter a valid date of birth that is not in the future.');
-  if (typeof input.captcha_answer !== 'string' || !/^\d{1,10}$/.test(input.captcha_answer))
+  if (requireCaptcha && (typeof input.captcha_answer !== 'string' || !/^\d{1,10}$/.test(input.captcha_answer)))
     throw new AppError('invalid_captcha', 'Enter the numeric answer to the CAPTCHA.');
   if (input.consent !== true) throw new AppError('consent_required', 'Confirm you have permission to verify this record.');
 }

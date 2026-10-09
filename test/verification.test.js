@@ -64,7 +64,7 @@ test('accepts live-portal GIF CAPTCHAs but refuses active SVG content', async ()
 
 async function withApp(run) {
   const audit = [], origin = 'http://localhost:3000';
-  const server = createApp({ origin, audit: event => audit.push(event), portalFactory: () => ({ challenge: async () => 'data:image/png;base64,iVBORw==', verify: async data => ({ ...parseResult(resultHtml, data.ubrn), source: 'everify.bdris.gov.bd', timestamp: new Date().toISOString() }) }) });
+  const server = createApp({ origin, provider: 'official', audit: event => audit.push(event), portalFactory: () => ({ challenge: async () => 'data:image/png;base64,iVBORw==', verify: async data => ({ ...parseResult(resultHtml, data.ubrn), source: 'everify.bdris.gov.bd', timestamp: new Date().toISOString() }) }) });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   const post = (path, data, headers = {}) => fetch(base + path, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(data) });

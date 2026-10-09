@@ -1,10 +1,22 @@
 # Store_Management_System
 
-For now, this repository contains a Bangladesh birth-record verification app, as requested. It implements the supplied research using a Node.js server and a responsive Bengali/English browser interface. There are no inventory or store-management features yet.
+For now this repository contains a Bangladesh birth-record lookup app, as requested. It includes a responsive Bengali/English interface and a Vercel-compatible Node backend. Store-management features are not included.
 
-## Run
+## Default provider: BDService24
 
-Requires Node.js 22.12 or newer.
+The user-selected endpoint is called from the server:
+
+```text
+https://bdservice24.online/free_api/birth_main.php?brn={17-digit-number}&dob={YYYY-MM-DD}
+```
+
+This mode requires **no CAPTCHA, Redis, cookies or API key**. Enter a registration number/date of birth and confirm permission and consent to sharing those details with BDService24.
+
+BDService24 is a third party. Its results are labeled accordingly and are not official certificates. This app does not claim government authorization or control the provider's retention. Numbers/dates are sent through its GET endpoint and may appear in its logs. This app's audit events omit them and omit returned names/addresses.
+
+## Run and deploy
+
+Requires Node.js 22.12+.
 
 ```sh
 npm ci
@@ -12,39 +24,25 @@ cp .env.example .env
 npm start
 ```
 
-Open http://localhost:3000. `npm run dev` enables server reload. `npm test` runs isolated tests without querying real citizens' records. `npm run check` checks JavaScript syntax.
+Open http://localhost:3000. `npm run check` and `npm test` run validation with synthetic records.
 
-## Verification flow
+Vercel invokes `api/index.js`; `vercel.json` bundles browser assets and routes requests there. The default Vercel origin is `https://pinstore-chi.vercel.app`. Set `APP_ORIGIN` for another custom domain. `src/server.js` is the local server launcher.
 
-1. Enter the 17-digit registration number as text and the date of birth.
-2. Load a CAPTCHA from the official portal. The server reads the issued CAPTCHA ID and anti-CSRF token from the same form and preserves its cookies.
-3. Enter the CAPTCHA answer manually and confirm permission to verify the record.
-4. Submit once. The app returns normalized fields or a distinct validation, not-found, session-expiry, portal-unavailable or unexpected-response error.
+## Lookup behavior
 
-All challenges expire after five minutes. Refresh replaces the current challenge. Submission consumes it, including when the upstream request fails. No automated CAPTCHA solving or third-party record API is included.
+- Registration numbers remain strings; valid calendar dates and permission are required.
+- Successful results must contain a matching BRN/DOB and a name.
+- Nonempty Bengali/English fields are displayed, including separate parent names.
+- Unknown/mismatched responses, redirects, timeouts and provider errors never count as verified records.
+- Raw upstream HTML is never executed. Provider phone/email/developer metadata is excluded.
+- Birth records are not cached or stored in a database. Results can be cleared.
 
-## Deployment
+The API-mode limiter permits 12 requests/minute per socket address **per function instance**. It is best-effort on Vercel, not a global distributed quota. Forwarded IP headers are not trusted. Shared rate storage or Vercel Firewall rules can enforce a global quota.
 
-Vercel invokes the explicit `api/index.js` Node function without opening a listening socket. `vercel.json` routes requests there and includes the browser assets in its bundle. `src/server.js` remains the local/persistent-server launcher. The default Vercel production origin is `https://pinstore-chi.vercel.app`; override with `APP_ORIGIN` for a custom domain. Trusted Vercel-generated deployment origins are also accepted. `/health` checks app availability, not portal or Redis connectivity.
+## Optional official-portal mode
 
-On Vercel, configure a shared Redis REST integration using `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`), plus `SESSION_ENCRYPTION_KEY` containing 64 hex characters. Generate the key privately with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and set it directly in Vercel environment settings. Keep the same key across replicas and redeploy after configuring it. Never commit the key or Redis credentials.
+Set `BIRTH_PROVIDER=official` to restore manual CAPTCHA verification against `everify.bdris.gov.bd`. On Vercel, this optional mode needs Redis REST credentials (`KV_REST_API_URL` / `KV_REST_API_TOKEN` or the corresponding `UPSTASH_REDIS_REST_*` variables) and `SESSION_ENCRYPTION_KEY`, a privately generated 64-character hex key.
 
-Sessions are AES-256-GCM encrypted in Redis with a five-minute TTL. Atomic `GETDEL` prevents concurrent submission/replay across instances; rate counters are shared. Missing storage settings return a clear 503 verification error while the homepage stays available. Verification cannot be enabled until those settings exist.
+Official-mode sessions are encrypted, expire in five minutes and are consumed atomically. Local official mode uses bounded process memory. Missing official-mode settings produce a clear 503 without crashing the page. These settings are not needed for the default BDService24 mode.
 
-Outside Vercel, the default store is bounded process memory for a single persistent Node.js process. Set `SESSION_STORE=redis` for multiple replicas. Forwarded client IP headers are intentionally ignored; behind a proxy the 12-request/minute limit can be shared by users. Redis is used only for short-lived portal sessions and counters, not birth records or results.
-
-## Privacy and security
-
-- Government cookies and anti-CSRF tokens stay on the server; the browser receives an application CSRF token bound to its HttpOnly cookie.
-- Only the fixed `https://everify.bdris.gov.bd` origin is contacted. External redirects and unexpected form actions are rejected.
-- Consent and input validation are enforced server-side. Responses have `no-store`, CSP, framing restrictions and sanitized public errors.
-- Audit events contain request ID, operation, status, error code and time. They omit registration numbers, dates of birth, names, cookies and responses. There is no public log endpoint.
-- Results are not cached or stored in a database. They are displayed for the current visit and can be cleared. Browser rendering uses text nodes rather than upstream HTML.
-
-## Limitations
-
-This is an independent interface, not a government-issued certificate or documented official API. Portal uptime, access restrictions and HTML changes can interrupt it; use the official portal link when that happens. Unknown responses never count as a successful verification or a missing record.
-
-The live form/CAPTCHA path can be checked without submitting personal records. Success parsing is tested with **synthetic fixtures** because no successful-result HTML/HAR was attached to this request. A real, user-entered CAPTCHA verification remains the acceptance test; additional portal layouts may need parser updates. Existing source-document claims about legal compliance, timings and authorization are not guarantees made by this app.
-
-See [docs/implementation.md](docs/implementation.md) for the API and differences from the uploaded guide.
+See [docs/implementation.md](docs/implementation.md).
