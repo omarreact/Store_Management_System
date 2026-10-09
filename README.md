@@ -46,3 +46,5 @@ Set `BIRTH_PROVIDER=official` to restore manual CAPTCHA verification against `ev
 Official-mode sessions are encrypted, expire in five minutes and are consumed atomically. Local official mode uses bounded process memory. Missing official-mode settings produce a clear 503 without crashing the page. These settings are not needed for the default BDService24 mode.
 
 See [docs/implementation.md](docs/implementation.md).
+
+Successful lookups display an A4 bilingual information copy based on the supplied certificate layout. Use **Print / Save PDF** to print it or select your browser’s PDF destination. Missing fields show a dash; provider text is escaped. The output is explicitly an information copy, with no official signatures, seals or record verification codes. Decorative emblem and watermark assets came from the supplied template; the Bengali font is Noto Serif Bengali, licensed under the included SIL OFL.

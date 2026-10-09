@@ -1,3 +1,4 @@
+import { certificateHTML } from './certificate.js';
 const $ = id => document.getElementById(id);
 let csrf = null, expires = 0, busy = false, requiresCaptcha = false, providerReady = false;
 $('dob').max = new Date().toISOString().slice(0, 10);
@@ -32,21 +33,19 @@ $('verify-form').addEventListener('submit', async event => {
   event.preventDefault(); if (busy) return;
   if (!providerReady) return;
   if (requiresCaptcha && (!csrf || Date.now() >= expires)) { invalidate(); message('The challenge expired. Load a new CAPTCHA.'); return; }
-  busy = true; updateControls(); message(); $('result').hidden = true; $('result-fields').replaceChildren(); $('status').textContent = 'Contacting the verification provider…';
+  busy = true; updateControls(); message(); $('result').hidden = true; $('result-fields').replaceChildren(); $('print').hidden = true; $('status').textContent = 'Contacting the verification provider…';
   const token = csrf;
   try {
     const result = await api('/api/v1/verify/birth-certificate', { ubrn: $('ubrn').value.trim(), dob: $('dob').value, ...(requiresCaptcha ? { captcha_answer: $('captcha-answer').value.trim() } : {}), consent: $('consent').checked }, token);
     $('result-message').textContent = result.message;
-    if (result.status === 'success') for (const field of result.fields) {
-      const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = field.label; dd.textContent = field.value; $('result-fields').append(dt, dd);
-    }
+    if (result.status === 'success') { $('result-fields').innerHTML = certificateHTML(result); $('print').hidden = false; }
     $('result-source').textContent = `Source: ${result.source} · ${new Date(result.timestamp).toLocaleString()}`;
     $('result').hidden = false; $('status').textContent = result.status === 'success' ? 'Verification complete.' : 'No matching record returned.';
   } catch (error) { message(error.message); $('status').textContent = 'Verification could not be completed.'; }
   finally { busy = false; invalidate(); }
 });
-$('clear').addEventListener('click', () => { $('result').hidden = true; $('result-fields').replaceChildren(); $('result-message').textContent = ''; $('result-source').textContent = ''; $('status').textContent = ''; $('verify-form').reset(); invalidate(); message(); });
-window.addEventListener('pagehide', () => { $('result-fields').replaceChildren(); $('verify-form').reset(); invalidate(); });
+$('clear').addEventListener('click', () => { $('result').hidden = true; $('result-fields').replaceChildren(); $('print').hidden = true; $('result-message').textContent = ''; $('result-source').textContent = ''; $('status').textContent = ''; $('verify-form').reset(); invalidate(); message(); });
+window.addEventListener('pagehide', () => { $('result-fields').replaceChildren(); $('print').hidden = true; $('verify-form').reset(); invalidate(); });
 updateControls();
 async function configureProvider() {
   try {
@@ -68,3 +67,5 @@ async function configureProvider() {
   finally { updateControls(); }
 }
 configureProvider();
+
+$('print').addEventListener('click', async () => { if ($('result').hidden || !$('result-fields').firstElementChild) return; await document.fonts.ready; await Promise.all([...$('result-fields').querySelectorAll('img')].map(img => img.decode().catch(() => {}))); window.print(); });

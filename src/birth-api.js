@@ -15,6 +15,7 @@ const fields = [
   ['FatherNationalityBn', 'father_nationality_bn', 'পিতার জাতীয়তা'],
   ['FatherNationalityEn', 'father_nationality_en', 'Father’s nationality'],
   ['RegisterDate', 'registration_date', 'Registration date'], ['IssueDate', 'issue_date', 'Issue date'],
+  ['PermanentAddBn', 'permanent_address_bn', 'স্থায়ী ঠিকানা'],
   ['PermanentAddEn', 'permanent_address', 'Permanent address'],
   ['RegisterOffice', 'registration_office', 'Registration office'],
   ['RegisterAddress', 'registration_address', 'Registration office address'],

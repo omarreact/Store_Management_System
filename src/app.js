@@ -15,6 +15,7 @@ export function createApp({ origin = appOrigin(), provider = process.env.BIRTH_P
   const secure = origin.startsWith('https:');
   const cookieName = secure ? '__Host-bdris_session' : 'bdris_session';
   const assets = new Map([['/', ['index.html', 'text/html; charset=utf-8']], ['/app.js', ['app.js', 'text/javascript; charset=utf-8']], ['/styles.css', ['styles.css', 'text/css; charset=utf-8']]]);
+  for (const [file, type] of [['assets/bengali.ttf','font/ttf'],['assets/OFL.txt','text/plain'],['certificate.js','text/javascript'],['certificate.css','text/css'],['assets/government-emblem.png','image/png'],['assets/registration-watermark.png','image/png']]) assets.set('/'+file, [file,type]);
   const server = http.createServer(async (req, res) => {
     const requestId = random().slice(0, 16);
     res.setHeader('Cache-Control', 'no-store');

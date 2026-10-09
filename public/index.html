@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Birth Record Verification</title><link rel="stylesheet" href="/styles.css"><script type="module" src="/app.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Birth Record Verification</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/certificate.css"><script type="module" src="/app.js"></script></head>
 <body>
 <header><a class="brand" href="/">Record<span>Check</span></a><a href="https://everify.bdris.gov.bd/" target="_blank" rel="noopener noreferrer">Official portal ↗</a></header>
 <main>
@@ -16,6 +16,6 @@
 </form>
 <noscript>Enable JavaScript or use the official portal linked above.</noscript>
 </section>
-<section id="result" class="panel result" aria-labelledby="result-title" hidden><div class="result-heading"><h2 id="result-title">Verification result</h2><button id="clear" class="secondary" type="button">Clear record</button></div><p id="result-message" aria-live="polite"></p><dl id="result-fields"></dl><p id="result-source" class="muted"></p></section>
+<section id="result" class="panel result" aria-labelledby="result-title" hidden><div class="result-heading"><h2 id="result-title">Verification result</h2><div class="result-actions"><button id="print" class="secondary" type="button" hidden>Print / Save PDF</button><button id="clear" class="secondary" type="button">Clear record</button></div></div><p id="result-message" aria-live="polite"></p><div id="result-fields"></div><p id="result-source" class="muted"></p></section>
 </main><footer>Independent verification interface · Not a government website</footer>
 </body></html>
