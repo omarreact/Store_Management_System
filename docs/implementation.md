@@ -36,6 +36,8 @@ Same-origin JSON POST requests only. No CORS access is enabled.
 
 This sets an HttpOnly, SameSite=Strict session cookie (Secure on HTTPS). The government form token, cookie jar and CAPTCHA ID are not returned.
 
+On Vercel, encrypted sessions and rate counters use shared Redis REST storage. Configure the Redis endpoint/token and `SESSION_ENCRYPTION_KEY` in project settings. Missing configuration returns `session_store_unconfigured` (503) without crashing the page. Atomic `GETDEL` consumes the challenge across all replicas. Local development retains bounded memory storage.
+
 `POST /api/v1/verify/birth-certificate`, with that cookie and `X-CSRF-Token` header:
 
 ```json
@@ -87,3 +89,5 @@ Checks completed on October 9, 2026:
 - Browser rendering/interaction checks were attempted but could not run because the browser binary download failed in this environment. Responsive CSS is implemented; visual QA is outstanding.
 
 The live service probe used Node's environment-proxy support for this workspace's network. On hosts requiring an outbound HTTP proxy, configure the runtime's proxy support; on ordinary hosts the default HTTPS fetch is used.
+
+Vercel deployment follow-up: added captured-server startup, a safe HTTPS origin default, explicit asset bundling, and encrypted shared sessions. Added tests for cross-instance serialization, atomic challenge consumption and missing-configuration behavior. The Vercel connector cannot access this project's settings, so Redis configuration readiness must be checked after Git deployment; no credentials were retrieved or committed.

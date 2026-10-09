@@ -3,21 +3,18 @@ import { readFile } from 'node:fs/promises';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { AppError, PortalSession, validateInput } from './portal.js';
+import { configuredSessionStore } from './session-store.js';
 
 const TTL = 5 * 60 * 1000;
 const random = () => randomBytes(32).toString('hex');
 const equal = (a, b) => typeof a === 'string' && typeof b === 'string' && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-export function createApp({ origin = process.env.APP_ORIGIN || 'http://localhost:3000', portalFactory = () => new PortalSession(), audit = event => console.info(JSON.stringify(event)) } = {}) {
-  const sessions = new Map(), limits = new Map();
+export function appOrigin() {
+  return process.env.APP_ORIGIN || (process.env.VERCEL ? 'https://pinstore-chi.vercel.app' : 'http://localhost:3000');
+}
+export function createApp({ origin = appOrigin(), portalFactory = () => new PortalSession(), store = configuredSessionStore(), audit = event => console.info(JSON.stringify(event)) } = {}) {
   const secure = origin.startsWith('https:');
   const cookieName = secure ? '__Host-bdris_session' : 'bdris_session';
   const assets = new Map([['/', ['index.html', 'text/html; charset=utf-8']], ['/app.js', ['app.js', 'text/javascript; charset=utf-8']], ['/styles.css', ['styles.css', 'text/css; charset=utf-8']]]);
-  function prune() {
-    const now = Date.now();
-    for (const [id, session] of sessions) if (session.expires <= now) sessions.delete(id);
-    for (const [id, entry] of limits) if (entry.until <= now) limits.delete(id);
-  }
-  const timer = setInterval(prune, 30000); timer.unref();
   const server = http.createServer(async (req, res) => {
     const requestId = random().slice(0, 16);
     res.setHeader('Cache-Control', 'no-store');
@@ -41,47 +38,45 @@ export function createApp({ origin = process.env.APP_ORIGIN || 'http://localhost
       if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return json(405, { status: 'error', message: 'Use POST.' }); }
       operation = path.endsWith('/captcha') ? 'challenge' : 'verify';
       // Configured origin rather than Host or forwarded headers determines trust.
-      if (req.headers.origin !== origin || (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin'))
+      const origins = new Set([origin]);
+      if (process.env.VERCEL) for (const hostname of [process.env.VERCEL_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL])
+        if (hostname?.endsWith('.vercel.app')) origins.add(`https://${hostname}`);
+      if (!origins.has(req.headers.origin) || (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin'))
         throw new AppError('origin_rejected', 'This request must come from the application.', 403);
-      prune();
       // Socket address is trustworthy; forwarding headers are intentionally ignored.
       const key = req.socket.remoteAddress;
-      let bucket = limits.get(key);
-      if (!bucket) {
-        if (limits.size >= 10000) throw new AppError('busy', 'The service is busy. Try again later.', 503);
-        bucket = { count: 0, until: Date.now() + 60000 }; limits.set(key, bucket);
-      }
-      if (++bucket.count > 12) { res.setHeader('Retry-After', '60'); throw new AppError('rate_limited', 'Too many requests. Wait a minute before trying again.', 429); }
+      if (!await store.rate(key)) { res.setHeader('Retry-After', '60'); throw new AppError('rate_limited', 'Too many requests. Wait a minute before trying again.', 429); }
       if (!req.headers['content-type']?.startsWith('application/json')) throw new AppError('invalid_content_type', 'Submit JSON.', 415);
       let size = 0, chunks = [];
       for await (const chunk of req) { size += chunk.length; if (size > 4096) throw new AppError('body_too_large', 'The request is too large.', 413); chunks.push(chunk); }
       let input;
       try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new AppError('invalid_json', 'Submit valid JSON.'); }
       const sid = req.headers.cookie?.split(';').map(c => c.trim()).find(c => c.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
-      const existing = sessions.get(sid);
+      const existing = sid && /^[a-f\d]{64}$/.test(sid) ? await store.get(sid) : undefined;
       if (existing?.busy) throw new AppError('session_busy', 'Wait for the current request to finish.', 409);
       if (operation === 'challenge') {
-        if (existing) sessions.delete(sid);
-        if (sessions.size >= 500) throw new AppError('busy', 'The service is busy. Try again later.', 503);
+        if (existing) await store.delete(sid);
         const id = random(), session = { portal: portalFactory(), csrf: random(), expires: Date.now() + TTL, busy: true };
-        sessions.set(id, session);
+        await store.set(id, session);
         try {
           const image = await session.portal.challenge();
           session.busy = false;
           session.expires = Date.now() + TTL;
+          await store.set(id, session);
           res.setHeader('Set-Cookie', `${cookieName}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=300${secure ? '; Secure' : ''}`);
           audit({ requestId, operation, status: 'success', timestamp: new Date().toISOString() });
           return json(200, { status: 'success', captcha_image: image, csrf_token: session.csrf, expires_at: new Date(session.expires).toISOString() });
-        } catch (error) { sessions.delete(id); throw error; }
+        } catch (error) { await store.delete(id); throw error; }
       }
       validateInput(input);
       if (!existing || existing.expires <= Date.now()) throw new AppError('session_expired', 'Load a new CAPTCHA before verifying.', 409);
       if (!equal(req.headers['x-csrf-token'], existing.csrf)) throw new AppError('csrf_rejected', 'Load a new CAPTCHA and try again.', 403);
-      existing.busy = true;
       // Consume before submitting: a challenge cannot be replayed or sent concurrently.
-      sessions.delete(sid);
+      const consumed = await store.take(sid);
+      if (!consumed || consumed.expires <= Date.now() || !equal(consumed.csrf, existing.csrf))
+        throw new AppError('session_expired', 'Load a new CAPTCHA before verifying.', 409);
       res.setHeader('Set-Cookie', `${cookieName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure ? '; Secure' : ''}`);
-      const result = await existing.portal.verify(input);
+      const result = await consumed.portal.verify(input);
       audit({ requestId, operation, status: result.status, timestamp: new Date().toISOString() });
       return json(200, result);
     } catch (error) {
@@ -93,10 +88,9 @@ export function createApp({ origin = process.env.APP_ORIGIN || 'http://localhost
   });
   server.requestTimeout = 30000;
   server.headersTimeout = 15000;
-  server.on('close', () => clearInterval(timer));
   return server;
 }
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  if (process.env.NODE_ENV === 'production' && !process.env.APP_ORIGIN?.startsWith('https://')) throw new Error('Set APP_ORIGIN to the exact HTTPS origin in production.');
+if (process.env.VERCEL || process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.env.NODE_ENV === 'production' && !appOrigin().startsWith('https://')) throw new Error('Set APP_ORIGIN to the exact HTTPS origin in production.');
   createApp().listen(Number(process.env.PORT || 3000), () => console.info('Birth verification app listening.'));
 }

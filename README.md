@@ -25,9 +25,13 @@ All challenges expire after five minutes. Refresh replaces the current challenge
 
 ## Deployment
 
-Use a persistent Node.js process with **one replica**, behind an HTTPS reverse proxy. Set `NODE_ENV=production`, `APP_ORIGIN=https://your-domain.example` (exact origin, no trailing slash), and `PORT` as required by the host. The server uses secure HttpOnly cookies on HTTPS. `/health` checks app availability, not government-portal connectivity.
+Vercel detects `src/server.js` and captures the HTTP server at startup. `vercel.json` includes the browser assets in the function bundle. The default Vercel production origin is `https://pinstore-chi.vercel.app`; override with `APP_ORIGIN` for a custom domain. Trusted Vercel-generated deployment origins are also accepted. `/health` checks app availability, not portal or Redis connectivity.
 
-The session and rate-limit stores are bounded in-memory stores; restarts invalidate challenges. This version is not suitable for multi-replica or stateless serverless deployment. Add a shared TTL store and a trusted-proxy rate-limit policy before scaling. Forwarded client IP headers are intentionally ignored; behind a proxy, the 12-request/minute limit may be shared by all users. No hosting service or deployment was created by this change.
+On Vercel, configure a shared Redis REST integration using `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`), plus `SESSION_ENCRYPTION_KEY` containing 64 hex characters. Generate the key privately with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and set it directly in Vercel environment settings. Keep the same key across replicas and redeploy after configuring it. Never commit the key or Redis credentials.
+
+Sessions are AES-256-GCM encrypted in Redis with a five-minute TTL. Atomic `GETDEL` prevents concurrent submission/replay across instances; rate counters are shared. Missing storage settings return a clear 503 verification error while the homepage stays available. Verification cannot be enabled until those settings exist.
+
+Outside Vercel, the default store is bounded process memory for a single persistent Node.js process. Set `SESSION_STORE=redis` for multiple replicas. Forwarded client IP headers are intentionally ignored; behind a proxy the 12-request/minute limit can be shared by users. Redis is used only for short-lived portal sessions and counters, not birth records or results.
 
 ## Privacy and security
 

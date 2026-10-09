@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run check",
+  "installCommand": "npm ci --ignore-scripts",
+  "functions": {
+    "src/server.js": { "includeFiles": "public/**", "maxDuration": 60 }
+  }
+}
