@@ -1,0 +1,202 @@
+name: PIN Store native installers
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        description: "Publish signed Android and Windows installers to the configured public R2 bucket"
+        required: true
+        default: false
+  pull_request:
+    paths:
+      - '.github/workflows/native-installers.yml'
+      - 'next.config.ts'
+      - 'capacitor.config.json'
+      - 'electron-builder.yml'
+      - 'desktop/**'
+      - 'scripts/**'
+      - 'app/**'
+      - 'components/**'
+      - 'lib/**'
+      - 'db/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android offline APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npm run native:build
+      - run: npm run native:verify
+      - name: Install Android wrapper (CI only)
+        run: npm install --no-save --package-lock=false @capacitor/core@8.0.0 @capacitor/cli@8.4.2 @capacitor/android@8.0.0
+      - run: npx cap add android
+      - run: npx cap sync android
+      - name: Build developer test APK
+        if: ${{ inputs.publish != true }}
+        working-directory: android
+        run: bash ./gradlew --no-daemon assembleDebug
+      - name: Validate release keystore exists
+        if: ${{ inputs.publish == true }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PINSTORE_ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PINSTORE_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PINSTORE_ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PINSTORE_ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD" && test -n "$KEY_ALIAS" && test -n "$KEY_PASSWORD" || {
+            echo "::error::Release keystore secrets are missing. Cannot publish an unsigned APK."; exit 1;
+          }
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/pinstore-release.jks
+      - name: Configure and build signed release APK
+        if: ${{ inputs.publish == true }}
+        env:
+          PINSTORE_KEYSTORE_FILE: pinstore-release.jks
+          PINSTORE_STORE_PASSWORD: ${{ secrets.PINSTORE_ANDROID_KEYSTORE_PASSWORD }}
+          PINSTORE_KEY_ALIAS: ${{ secrets.PINSTORE_ANDROID_KEY_ALIAS }}
+          PINSTORE_KEY_PASSWORD: ${{ secrets.PINSTORE_ANDROID_KEY_PASSWORD }}
+        run: |
+          cat >> android/app/build.gradle <<'GROOVY'
+
+          // CI signing configuration, with secrets supplied through the runner environment.
+          android {
+            signingConfigs {
+              pinstoreRelease {
+                storeFile file(System.getenv('PINSTORE_KEYSTORE_FILE'))
+                storePassword System.getenv('PINSTORE_STORE_PASSWORD')
+                keyAlias System.getenv('PINSTORE_KEY_ALIAS')
+                keyPassword System.getenv('PINSTORE_KEY_PASSWORD')
+              }
+            }
+            buildTypes {
+              release {
+                signingConfig signingConfigs.pinstoreRelease
+              }
+            }
+          }
+          GROOVY
+          (cd android && bash ./gradlew --no-daemon assembleRelease)
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.publish != true }}
+        with:
+          name: PINStore-Android-DEV-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.publish == true }}
+        with:
+          name: PINStore-Android-Release
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  windows:
+    name: Windows offline EXE
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run native:build
+      - run: npm run native:verify
+      - name: Install Electron packaging tools (CI only)
+        run: npm install --no-save --package-lock=false electron@40.10.4 electron-builder@26.15.3
+      - name: Require publisher certificate for public release
+        if: ${{ inputs.publish == true }}
+        shell: pwsh
+        env:
+          SIGNING_CERT: ${{ secrets.PINSTORE_WINDOWS_CSC_LINK }}
+          SIGNING_PASSWORD: ${{ secrets.PINSTORE_WINDOWS_CSC_KEY_PASSWORD }}
+        run: |
+          if (-not $env:SIGNING_CERT -or -not $env:SIGNING_PASSWORD) {
+            throw 'Public EXE requires Windows code signing certificate secrets.'
+          }
+      - name: Build NSIS setup and portable EXE
+        env:
+          CSC_LINK: ${{ secrets.PINSTORE_WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.PINSTORE_WINDOWS_CSC_KEY_PASSWORD }}
+        run: npx electron-builder --win nsis portable --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.publish == true && 'PINStore-Windows-Release' || 'PINStore-Windows-DEV-EXE' }}
+          path: dist/desktop/*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true }}
+    needs: [android, windows]
+    name: Publish public downloads to R2
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PINStore-Android-Release
+          path: release/android
+      - uses: actions/download-artifact@v4
+        with:
+          name: PINStore-Windows-Release
+          path: release/windows
+      - name: Validate public R2 hosting configuration
+        env:
+          R2_ID: ${{ vars.PINSTORE_R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.PINSTORE_R2_PUBLIC_BUCKET }}
+          ACCESS: ${{ secrets.PINSTORE_R2_ACCESS_KEY_ID }}
+          SECRET: ${{ secrets.PINSTORE_R2_SECRET_ACCESS_KEY }}
+        run: |
+          test -n "$R2_ID" && test -n "$R2_BUCKET" && test -n "$ACCESS" && test -n "$SECRET" || {
+            echo "::error::Configure public R2 bucket, account and write-only CI credentials."; exit 1;
+          }
+      - name: Publish stable, versioned APK and EXE assets
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.PINSTORE_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.PINSTORE_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ID: ${{ vars.PINSTORE_R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.PINSTORE_R2_PUBLIC_BUCKET }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          cp release/android/app-release.apk PINStore-Android.apk
+          setup=(release/windows/PINStore-Setup-*.exe)
+          portable=(release/windows/PINStore-Portable-*.exe)
+          test "${#setup[@]}" -eq 1 && test "${#portable[@]}" -eq 1
+          cp "${setup[0]}" PINStore-Windows-Setup.exe
+          cp "${portable[0]}" PINStore-Windows-Portable.exe
+          sha256sum PINStore-Android.apk PINStore-Windows-Setup.exe PINStore-Windows-Portable.exe > SHA256SUMS.txt
+          endpoint="https://${R2_ID}.r2.cloudflarestorage.com"
+          for file in PINStore-Android.apk PINStore-Windows-Setup.exe PINStore-Windows-Portable.exe SHA256SUMS.txt; do
+            aws --endpoint-url "$endpoint" s3 cp "$file" "s3://${R2_BUCKET}/$file" --only-show-errors --content-type application/octet-stream
+          done
+      - name: Verify public URLs
+        env:
+          BASE: ${{ vars.PINSTORE_DOWNLOAD_PUBLIC_BASE }}
+        run: |
+          test -n "$BASE" || { echo "::error::Public HTTPS download domain is not configured."; exit 1; }
+          for file in PINStore-Android.apk PINStore-Windows-Setup.exe PINStore-Windows-Portable.exe; do
+            curl --fail --location --head --retry 3 --max-time 25 "${BASE%/}/$file" >/dev/null
+          done
+          echo "Verified public APK and EXE downloads at ${BASE}"
