@@ -51,6 +51,7 @@ jobs:
         run: npm install --no-save --package-lock=false @capacitor/core@8.0.0 @capacitor/cli@8.4.2 @capacitor/android@8.0.0
       - run: npx cap add android
       - run: npx cap sync android
+      - run: node scripts/configure-android.mjs
       - name: Build developer test APK
         if: ${{ inputs.publish != true }}
         working-directory: android
