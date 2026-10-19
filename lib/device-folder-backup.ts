@@ -27,7 +27,7 @@ export async function selectBackupFolder(): Promise<string> {
   }).showDirectoryPicker;
   if (!picker) throw new Error('This browser does not support automatic folder backups.');
   // Called synchronously from a user button gesture.
-  const handle = await picker({ mode: 'readwrite' });
+  const handle = await picker.call(window, { mode: 'readwrite' });
   await db.backupTargets.put({ id: 'local-folder', handle });
   return handle.name;
 }
