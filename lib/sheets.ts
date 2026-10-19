@@ -48,7 +48,7 @@ function assertSnapshot(value: unknown): asserts value is StoreBackup {
 
 export async function exportBackup(): Promise<Blob> {
   const data = {} as Snapshot;
-  await db.transaction('r', ...BACKUP_TABLES.map(table => db[table]), async () => {
+  await db.transaction('r', BACKUP_TABLES.map(table => db[table]) as never, async () => {
     for (const table of BACKUP_TABLES) {
       data[table] = await db[table].toArray() as unknown as Record<string, unknown>[];
     }
@@ -78,7 +78,7 @@ export async function importBackup(file: Blob): Promise<void> {
   assertSnapshot(value);
   const snapshot: StoreBackup = value;
   const tables = [...BACKUP_TABLES.map(table => db[table]), db.syncQueue];
-  await db.transaction('rw', ...tables, async () => {
+  await db.transaction('rw', tables as never, async () => {
     for (const table of BACKUP_TABLES) {
       // Dexie table union types are structurally wider than snapshot rows.
       const target = db[table] as unknown as {
