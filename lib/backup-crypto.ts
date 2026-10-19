@@ -39,9 +39,9 @@ function unbase64(value: string): Uint8Array {
 }
 
 async function derive(passphrase: string, salt: Uint8Array, iterations: number) {
-  const source = await crypto.subtle.importKey('raw', encoder.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  const source = await crypto.subtle.importKey('raw', encoder.encode(passphrase).buffer as ArrayBuffer, 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
+    { name: 'PBKDF2', hash: 'SHA-256', salt: salt.buffer as ArrayBuffer, iterations },
     source,
     { name: 'AES-GCM', length: 256 },
     false,
@@ -55,7 +55,7 @@ export async function encryptBackup(blob: Blob, passphrase: string): Promise<Blo
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await derive(passphrase, salt, ITERATIONS);
-  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, await blob.arrayBuffer());
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv.buffer as ArrayBuffer }, key, await blob.arrayBuffer());
   const envelope: EncryptedBackup = {
     format: FORMAT, version: 1, kdf: 'PBKDF2-SHA256', iterations: ITERATIONS,
     salt: base64(salt), iv: base64(iv), ciphertext: base64(new Uint8Array(encrypted)),
@@ -84,7 +84,7 @@ export async function decryptBackup(file: Blob, passphrase: string): Promise<Blo
   }
   const key = await derive(passphrase, salt, ITERATIONS);
   try {
-    const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, payload);
+    const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv.buffer as ArrayBuffer }, key, payload.buffer as ArrayBuffer);
     // Decode/reencode to ensure UTF-8 data is a JSON document before returning.
     const text = decoder.decode(plaintext);
     JSON.parse(text);
