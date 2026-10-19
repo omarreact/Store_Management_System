@@ -10,6 +10,7 @@ import { exportBackup, importBackup, syncBackup } from '@/lib/sheets';
 import type { ShopSettings } from '@/types';
 import { Button, Card, Field, Input, PageTitle } from '@/components/ui';
 import { pageInfo } from './shared';
+import { SecureBackupPanel } from './secure-backup-panel';
 
 export function SettingsPage(){
   const settings=useLiveQuery(()=>getSettings(),[])??{id:'shop',shopName:'আমার মুদি দোকান',phone:'',address:'',currency:'৳',language:'bn',darkMode:false} as ShopSettings;
@@ -156,9 +157,10 @@ export function SettingsPage(){
         </div>
       </Card>
     </div>
+    <SecureBackupPanel />
     <Card className="space-top">
       <div className="section-head"><h2>গোপনীয়তা ও ডেটা</h2></div>
-      <p className="muted">কোনো দোকান-লগইন নেই। আপনার পণ্য, বিক্রয়, ক্রয় ও পার্টির তথ্য এই ব্রাউজারের IndexedDB-তে থাকে। Google account সংযোগ করলে নির্বাচিত Spreadsheet-এ backup রাখা হবে। ব্রাউজারের ডেটা মুছে ফেললে তথ্য হারাতে পারে; JSON/Sheets backup রাখুন।</p>
+      <p className="muted">কোনো দোকান-লগইন নেই। আপনার পণ্য, বিক্রয়, ক্রয় ও পার্টির তথ্য এই ব্রাউজারের IndexedDB-তে থাকে। Google account সংযোগ করলে নির্বাচিত Spreadsheet-এ backup রাখা যাবে। ব্রাউজারের ডেটা মুছে গেলে বা ডিভাইস নষ্ট হলে তথ্য হারাতে পারে। নিয়মিত encrypted backup রাখুন; cloud service এখনো চালু নয়।</p>
     </Card>
   </>;
 }
