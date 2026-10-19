@@ -1,6 +1,11 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { LedgerEntry, MessageLog, Party, Product, Purchase, Sale, ShopSettings, StockMovement, SyncJob } from '@/types';
 
+export interface BackupTarget {
+  id: 'local-folder';
+  handle: FileSystemDirectoryHandle;
+}
+
 export class StoreDatabase extends Dexie {
   products!: EntityTable<Product, 'id'>;
   parties!: EntityTable<Party, 'id'>;
@@ -11,6 +16,8 @@ export class StoreDatabase extends Dexie {
   messageLogs!: EntityTable<MessageLog, 'id'>;
   syncQueue!: EntityTable<SyncJob, 'id'>;
   settings!: EntityTable<ShopSettings, 'id'>;
+  backupTargets!: EntityTable<BackupTarget, 'id'>;
+
   constructor() {
     super('MudiDokanDB');
     this.version(1).stores({
@@ -24,6 +31,8 @@ export class StoreDatabase extends Dexie {
       syncQueue: '++id, createdAt, attempts',
       settings: 'id'
     });
+    this.version(2).stores({ backupTargets: 'id' });
   }
 }
+
 export const db = new StoreDatabase();

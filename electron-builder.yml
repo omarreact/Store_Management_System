@@ -1,0 +1,28 @@
+appId: com.pincodeit.pinstore
+productName: PIN Store
+asar: true
+npmRebuild: false
+directories:
+  output: dist/desktop
+files:
+  - desktop/main.cjs
+  - out/**/*
+  - package.json
+  - "!**/*.map"
+  - "!**/node_modules/**"
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+  artifactName: PINStore-Setup-${version}-${arch}.${ext}
+portable:
+  artifactName: PINStore-Portable-${version}-${arch}.${ext}
+publish: null

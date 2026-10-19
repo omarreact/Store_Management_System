@@ -10,6 +10,7 @@ import { exportBackup, importBackup, syncBackup } from '@/lib/sheets';
 import type { ShopSettings } from '@/types';
 import { Button, Card, Field, Input, PageTitle } from '@/components/ui';
 import { pageInfo } from './shared';
+import { SecureBackupPanel } from './secure-backup-panel';
 
 export function SettingsPage(){
   const settings=useLiveQuery(()=>getSettings(),[])??{id:'shop',shopName:'আমার মুদি দোকান',phone:'',address:'',currency:'৳',language:'bn',darkMode:false} as ShopSettings;
@@ -19,6 +20,7 @@ export function SettingsPage(){
   const [googleEmail,setGoogleEmail]=useState('');
   const [googleSheets,setGoogleSheets]=useState<GoogleSpreadsheet[]>([]);
   const [busy,setBusy]=useState(false);
+  const [allowLegacyRestore,setAllowLegacyRestore]=useState(false);
   const current=form??settings;
   const selectedSheet=googleSheets.find(sheet=>sheet.id===current.spreadsheetId);
   const canBackup=(Boolean(googleToken&&selectedSheet)||Boolean(current.sheetsEndpoint))&&!busy;
@@ -42,6 +44,7 @@ export function SettingsPage(){
   }
   async function restore(file?:File){
     if(!file)return;
+    if(!allowLegacyRestore){setNotice('আগে legacy JSON restore অনুমতি দিন');return;}
     try{await importBackup(file);setNotice('ব্যাকআপ পুনরুদ্ধার হয়েছে')}
     catch(e){setNotice(e instanceof Error?e.message:'ব্যাকআপ আমদানি ব্যর্থ')}
   }
@@ -107,7 +110,8 @@ export function SettingsPage(){
   return <>
     <PageTitle title={pageInfo.settings[0]} subtitle={pageInfo.settings[1]}/>
     {notice&&<div className="toast" role="status">{notice}</div>}
-    <div className="two-col">
+    <SecureBackupPanel />
+    <div className="two-col space-top">
       <Card>
         <div className="section-head"><h2>দোকানের তথ্য</h2></div>
         <div style={{display:'grid',gap:13}}>
@@ -123,7 +127,8 @@ export function SettingsPage(){
         <p className="muted">দোকানের তথ্য এই ডিভাইসের IndexedDB-তে থাকে। Google-এ ব্যাকআপ রাখতে অ্যাকাউন্ট সংযোগ করুন, তারপর আপনার পুরোনো Spreadsheet বেছে নিন অথবা নতুন তৈরি করুন।</p>
         <div style={{display:'grid',gap:10}}>
           <Button className="secondary" onClick={()=>void backup()}><ArrowDownToLine size={16}/>JSON ব্যাকআপ ডাউনলোড</Button>
-          <label className="btn secondary" htmlFor="restore-json"><ArrowUpFromLine size={16}/>JSON থেকে পুনরুদ্ধার<input id="restore-json" className="file-input" type="file" accept="application/json" onChange={e=>void restore(e.target.files?.[0])}/></label>
+          <label className="btn secondary" htmlFor="restore-json"><ArrowUpFromLine size={16}/>JSON থেকে পুনরুদ্ধার<input id="restore-json" className="file-input" type="file" accept="application/json" disabled={!allowLegacyRestore} onChange={e=>void restore(e.target.files?.[0])}/></label>
+          <label className="muted" style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={allowLegacyRestore} onChange={e=>setAllowLegacyRestore(e.target.checked)}/> পুরোনো JSON restore করলে এই ডিভাইসের বর্তমান ডেটা প্রতিস্থাপন হবে।</label>
           <Button className="secondary" disabled={busy} onClick={()=>void connect()}><Cloud size={16}/>{busy?'সংযোগ হচ্ছে...':googleToken?'Google অ্যাকাউন্ট পরিবর্তন':'Google অ্যাকাউন্ট সংযোগ'}</Button>
 
           {googleToken&&<div className="space-top">
@@ -158,7 +163,7 @@ export function SettingsPage(){
     </div>
     <Card className="space-top">
       <div className="section-head"><h2>গোপনীয়তা ও ডেটা</h2></div>
-      <p className="muted">কোনো দোকান-লগইন নেই। আপনার পণ্য, বিক্রয়, ক্রয় ও পার্টির তথ্য এই ব্রাউজারের IndexedDB-তে থাকে। Google account সংযোগ করলে নির্বাচিত Spreadsheet-এ backup রাখা হবে। ব্রাউজারের ডেটা মুছে ফেললে তথ্য হারাতে পারে; JSON/Sheets backup রাখুন।</p>
+      <p className="muted">কোনো দোকান-লগইন নেই। আপনার পণ্য, বিক্রয়, ক্রয় ও পার্টির তথ্য এই ব্রাউজারের IndexedDB-তে থাকে। Google account সংযোগ করলে নির্বাচিত Spreadsheet-এ backup রাখা যাবে। ব্রাউজারের ডেটা মুছে গেলে বা ডিভাইস নষ্ট হলে তথ্য হারাতে পারে। নিয়মিত encrypted backup রাখুন; cloud service এখনো চালু নয়।</p>
     </Card>
   </>;
 }
