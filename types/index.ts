@@ -10,5 +10,5 @@ export interface Purchase { id?: number; supplierId?: number; items: PurchaseLin
 export interface LedgerEntry { id?: number; partyId: number; kind: 'sale_due'|'purchase_due'|'payment_received'|'payment_made'|'opening_balance'|'adjustment'; amount: number; direction: 'receivable'|'payable'; note: string; referenceId?: number; createdAt: string; }
 export interface StockMovement { id?: number; productId: number; quantity: number; type: 'sale'|'purchase'|'adjustment'; note: string; createdAt: string; }
 export interface MessageLog { id?: number; partyId: number; message: string; createdAt: string; }
-export interface ShopSettings { id: 'shop'; shopName: string; phone: string; address: string; currency: string; language: 'bn'|'en'; darkMode: boolean; sheetsEndpoint?: string; }
+export interface ShopSettings { id: 'shop'; shopName: string; phone: string; address: string; currency: string; language: 'bn'|'en'; darkMode: boolean; sheetsEndpoint?: string; googleClientId?: string; spreadsheetId?: string; }
 export interface SyncJob { id?: number; action: string; payload: unknown; createdAt: string; attempts: number; }

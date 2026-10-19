@@ -21,7 +21,8 @@ components/            Shared UI, providers, store modules
   providers.tsx         Online/offline listener and service worker registration
 db/database.ts          Dexie schema and IndexedDB instance
 lib/store-service.ts    Atomic stock, sale, purchase, due and adjustment operations
-lib/sheets.ts           JSON/Google Sheets backup and retry queue
+lib/sheets.ts           JSON backup and retry queue
+lib/google-sheets.ts    Google OAuth, spreadsheet create/selection, snapshot/restore
 lib/validation.ts       Zod product and party schemas
 stores/app-store.ts     Zustand cart and connection state
 types/index.ts          Shared domain types
@@ -39,12 +40,22 @@ npm run dev
 
 Open http://localhost:3000. Production build: `npm run build && npm start`.
 
-## Google Sheets backup setup (Apps Script, no API secret in the browser)
+## Google Sheets OAuth setup
 
-1. Create a Google spreadsheet and open **Extensions → Apps Script**.
+1. In Google Cloud Console, create/select a project and enable **Google Sheets API**.
+2. Configure the OAuth consent screen for the shop account.
+3. Create an OAuth **Web application** client ID. Add `http://localhost:3000` and your deployed app origin (for example `https://your-domain.example`) under **Authorized JavaScript origins**. No client secret belongs in this browser-only application.
+4. In **সেটিংস**, paste the client ID and save. Choose **Google অ্যাকাউন্ট সংযোগ** and authorize spreadsheet access.
+5. Choose **নতুন Spreadsheet তৈরি** or paste an existing spreadsheet ID into settings. Use **Google Sheets-এ ব্যাকআপ** for a snapshot, or **Spreadsheet থেকে পুনরুদ্ধার** to replace local store tables from the selected spreadsheet.
+
+OAuth access tokens remain in memory for the current browser session; reconnect after reload or token expiry. The Google Sheets data is a backup/reporting copy, not the live database. Restoring replaces the local products, sales, purchases, parties, ledger, stock movements, message logs, and settings, so keep a JSON backup first.
+
+### Apps Script alternative (optional)
+
+If you prefer an Apps Script Web App instead of OAuth, you can use the fallback endpoint. Create a spreadsheet and open **Extensions → Apps Script**.
 2. Add the following script. It replaces each named tab with the latest backup snapshot.
 3. Deploy as a **Web app**, execute as your account, and choose an access setting appropriate for your private shop. Copy the deployment URL.
-4. In the app, open **সেটিংস**, paste the URL into the Google Apps Script field, save, then use **Google Sheets-এ ব্যাকআপ** while online.
+4. In **সেটিংস**, paste the Web App URL into the Apps Script fallback field and save. The OAuth method above is preferred when you want spreadsheet creation/selection and restore.
 
 ```js
 function doPost(e) {
@@ -71,7 +82,7 @@ function doPost(e) {
 }
 ```
 
-This first version implements one-way snapshot backup. Google OAuth account selection and restore-from-sheet are intentionally not enabled yet; do not make a public script deployment for sensitive customer financial data. JSON export/import is available as the immediate restore path.
+The Apps Script fallback provides one-way snapshots. OAuth mode supports creating a new spreadsheet, selecting an existing spreadsheet by ID, snapshot backup, and replacing local data from the spreadsheet. The Apps Script endpoint may be public depending on its deployment settings; protect sensitive customer financial data by choosing the most restrictive supported access configuration.
 
 ## Offline behavior and backup warning
 
@@ -87,5 +98,5 @@ After the first app load, core routes are cached for offline navigation. Product
 | `ledger` | Due, payment and opening balance records per party |
 | `stockMovements` | Auditable sale, purchase, and manual stock changes |
 | `messageLogs` | Customer reminder messages copied/launched from the ledger |
-| `settings` | Shop profile and optional Apps Script endpoint |
+| `settings` | Shop profile, Google OAuth client ID/spreadsheet ID, optional Apps Script endpoint |
 | `syncQueue` | Offline backup work to retry when online |
