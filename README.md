@@ -69,3 +69,11 @@ After the first app load, core routes are cached for offline navigation. Product
 | messageLogs | Customer reminder messages copied/launched from the ledger |
 | settings | Shop profile and selected backup spreadsheet |
 | syncQueue | Offline backup work to retry when online |
+
+## Install PIN Store on your device
+
+Open `/install` on the deployed HTTPS site for Android, iPhone/iPad, Windows and macOS instructions. This installs the web PWA; **signed APK, IPA, EXE and DMG installers are not yet published**.
+
+**Public release roadmap:** See [cross-platform distribution and secure cloud sync](docs/public-release-roadmap.md). The existing app has device-local IndexedDB and optional legacy Google Sheets backup; it does **not** yet have Auth.js accounts, Telegram cloud storage, encrypted R2 backup or real-time multi-device synchronization. Do not treat a successful PWA installation as a completed backup or native release.
+
+The service worker intentionally does not cache API or authentication traffic, and its offline behavior should be verified on target devices before a public production launch.
