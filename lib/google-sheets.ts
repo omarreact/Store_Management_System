@@ -69,4 +69,29 @@ async function ensureTabs(token:string,spreadsheetId:string){const meta=await sh
 async function rowsFor(table:SheetTable):Promise<unknown[]>{if(table==='settings'){const settings=await getSettings();return [settings]}return (db[table] as unknown as {toArray:()=>Promise<unknown[]>}).toArray()}
 export async function backupSpreadsheet(token:string,spreadsheetId:string){await ensureTabs(token,spreadsheetId);const data=await Promise.all(SHEETS.map(async table=>{const rows=await rowsFor(table) as Array<Record<string,unknown>>;const values=[HEADERS[table],...rows.map(row=>HEADERS[table].map(key=>{const value=row[key];return value==null?'':typeof value==='object'?JSON.stringify(value):value}))];return {range:"'"+table+"'!A1",majorDimension:'ROWS',values}}));await sheetsApi('spreadsheets/'+encodeURIComponent(spreadsheetId)+'/values:batchUpdate?valueInputOption=RAW',token,{method:'POST',body:JSON.stringify({valueInputOption:'RAW',data})})}
 function decodeRows(table:SheetTable,values:unknown[][]){if(values.length<2)return[];const headers=(values[0] as string[]).map(String);return values.slice(1).filter(row=>row.some(cell=>cell!==''&&cell!==null&&cell!==undefined)).map(row=>{const result:Record<string,unknown>={};headers.forEach((key,index)=>{const value=row[index];if(value===undefined||value==='')return;if(key==='id'||['customerId','supplierId','partyId','productId','referenceId'].includes(key)){const n=Number(value);result[key]=Number.isFinite(n)?n:value;return}if(['purchasePrice','sellPrice','stockQty','minStockLevel','subtotal','discount','total','paid','due','amount','quantity','unitPrice','purchasePrice','lineDiscount','openingBalance'].includes(key)){const n=Number(value);result[key]=Number.isFinite(n)?n:value;return}if(['items'].includes(key)&&typeof value==='string'){try{result[key]=JSON.parse(value)}catch{result[key]=[]};return}if(key==='darkMode'&&typeof value==='string'){result[key]=value==='true';return}result[key]=value});return result})}
-export async function restoreSpreadsheet(token:string,spreadsheetId:string){await ensureTabs(token,spreadsheetId);const results=await Promise.all(SHEETS.map(async table=>{const range=encodeURIComponent("'"+table+"'!A:ZZ");const response=await sheetsApi<{values?:unknown[][]}>('spreadsheets/'+encodeURIComponent(spreadsheetId)+'/values/'+range,token);return [table,decodeRows(table,response.values??[])] as const}));const snapshot=Object.fromEntries(results) as Record<SheetTable,unknown[]>;await db.transaction('rw',[db.products,db.sales,db.purchases,db.parties,db.ledger,db.stockMovements,db.messageLogs,db.settings] as never,async()=>{for(const table of SHEETS){const rows=snapshot[table];if(table==='settings'){await db.settings.clear();if(rows.length)await db.settings.bulkPut(rows as ShopSettings[]);continue}await (db[table] as unknown as {clear:()=>Promise<void>;bulkPut:(rows:unknown[])=>Promise<unknown>}).clear();if(rows.length)await (db[table] as unknown as {bulkPut:(rows:unknown[])=>Promise<unknown>}).bulkPut(rows)}})}
+export async function restoreSpreadsheet(token:string,spreadsheetId:string){
+  await ensureTabs(token,spreadsheetId);
+  const results=await Promise.all(SHEETS.map(async table=>{
+    const range=encodeURIComponent("'"+table+"'!A:ZZ");
+    const response=await sheetsApi<{values?:unknown[][]}>('spreadsheets/'+encodeURIComponent(spreadsheetId)+'/values/'+range,token);
+    return [table,decodeRows(table,response.values??[])] as const;
+  }));
+  const snapshot=Object.fromEntries(results) as Record<SheetTable,unknown[]>;
+  await db.transaction(
+    'rw',
+    [db.products,db.sales,db.purchases,db.parties,db.ledger,db.stockMovements,db.messageLogs,db.settings] as never,
+    async()=>{
+      for(const table of SHEETS){
+        const rows=snapshot[table];
+        if(table==='settings'){
+          await db.settings.clear();
+          if(rows.length)await db.settings.bulkPut(rows as ShopSettings[]);
+          continue;
+        }
+        const store=db[table] as unknown as {clear:()=>Promise<void>;bulkPut:(rows:unknown[])=>Promise<unknown>};
+        await store.clear();
+        if(rows.length)await store.bulkPut(rows);
+      }
+    }
+  );
+}
