@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Html5Qrcode } from 'html5-qrcode';
+import type { Html5Qrcode } from 'html5-qrcode';
 
 export interface BarcodeCameraProps {
   onScan: (code: string) => void;
@@ -22,7 +22,9 @@ export function BarcodeCamera({ onScan, onError }: BarcodeCameraProps) {
     let scanner: Html5Qrcode | null = null;
     async function begin() {
       try {
-        const reader = new Html5Qrcode('pinstore-camera-reader');
+        const { Html5Qrcode: QrcodeReader } = await import('html5-qrcode');
+        if (closed) return;
+        const reader = new QrcodeReader('pinstore-camera-reader');
         scanner = reader;
         if (closed) return;
         await reader.start(
