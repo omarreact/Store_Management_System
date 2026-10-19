@@ -90,7 +90,7 @@ export default function InstallPage() {
             : prompt
               ? <button className="btn" onClick={() => void install()}><Download size={17} /> Install PIN Store</button>
               : <span className="badge">নিচের ডিভাইসভিত্তিক নির্দেশনা অনুসরণ করুন</span>}
-          <Link href="/pos" className="btn secondary" style={{ textDecoration: 'none' }}>ওয়েব অ্যাপ খুলুন</Link>
+          <Link href="/download" className="btn secondary" style={{ textDecoration: 'none' }}>Android APK / Windows EXE</Link>
         </div>
         {status && <p role="status" className="toast space-top">{status}</p>}
         {platform === 'ios' && <p className="muted" style={{ marginTop: 12 }}>iPhone-এ Safari ব্যবহার করে Share → Add to Home Screen চাপুন।</p>}
