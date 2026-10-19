@@ -35,6 +35,7 @@ export async function saveParty(input: Omit<Party,'id'|'createdAt'>, id?: number
       return id;
     }
     const newId = await db.parties.add({ ...input, createdAt: timestamp });
+    if (newId == null) throw new Error('Could not create customer or supplier.');
     if (input.openingBalance) await db.ledger.add({
       partyId: newId, kind: 'opening_balance', amount: input.openingBalance,
       direction: input.type === 'supplier' ? 'payable' : 'receivable',
