@@ -1,4 +1,9 @@
 node_modules/
+.next/
+out/
 .env
+.env.*.local
 coverage/
 *.log
+.DS_Store
+.tsbuildinfo

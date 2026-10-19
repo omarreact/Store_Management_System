@@ -1,50 +1,102 @@
-# Store_Management_System
+# দোকান হিসাব — Grocery Store Management
 
-For now this repository contains a Bangladesh birth-record lookup app, as requested. It includes a responsive Bengali/English interface and a Vercel-compatible Node backend. Store-management features are not included.
+An offline-first Bangla grocery / mudi dokan manager built with Next.js App Router, TypeScript, Tailwind CSS, Dexie (IndexedDB), Zustand, React Hook Form + Zod, and jsPDF. Your browser database is the live source of truth. No login or server database is required.
 
-## Default provider: BDService24
+## Architecture proposal
 
-The user-selected endpoint is called from the server:
+- **Local-first data:** `db/database.ts` defines Dexie tables and indexes. All product, sale, purchase, party, ledger and stock operations write to IndexedDB first.
+- **Business rules:** `lib/store-service.ts` wraps sales and purchases in IndexedDB transactions so stock movements, records, dues, and queued backup jobs stay consistent.
+- **UI:** Next.js routes are thin wrappers around reusable sections in `components/store-app.tsx`; navigation, layout, form controls and state are reusable.
+- **State:** Zustand stores POS cart and online/offline status; Dexie live queries keep rendered lists current.
+- **Backup:** JSON export/import is local. Google Sheets is optional backup/reporting; it is not used for live CRUD. When offline, writes queue in `syncQueue` and retry on reconnect.
+- **PWA:** Web app manifest + service worker cache the app shell. Install from Chrome/Edge's install control after the first online visit. IndexedDB data stays on the installed browser profile.
+
+## Folder structure
 
 ```text
-https://bdservice24.online/free_api/birth_main.php?brn={17-digit-number}&dob={YYYY-MM-DD}
+app/                  App Router pages, global styles, metadata
+components/            Shared UI, providers, store modules
+  store-app.tsx         Dashboard, products, POS, parties, purchases, reports, settings
+  ui.tsx                Reusable buttons, cards, fields, titles
+  providers.tsx         Online/offline listener and service worker registration
+db/database.ts          Dexie schema and IndexedDB instance
+lib/store-service.ts    Atomic stock, sale, purchase, due and adjustment operations
+lib/sheets.ts           JSON backup and retry queue
+lib/google-sheets.ts    Google OAuth, spreadsheet create/selection, snapshot/restore
+lib/validation.ts       Zod product and party schemas
+stores/app-store.ts     Zustand cart and connection state
+types/index.ts          Shared domain types
+public/                 PWA manifest, service worker, icons
 ```
 
-This mode requires **no CAPTCHA, Redis, cookies or API key**. Enter a registration number/date of birth and confirm permission and consent to sharing those details with BDService24.
+## Run locally
 
-BDService24 is a third party. Its results are labeled accordingly and are not official certificates. This app does not claim government authorization or control the provider's retention. Numbers/dates are sent through its GET endpoint and may appear in its logs. This app's audit events omit them and omit returned names/addresses.
+Requirements: Node.js 20 or newer.
 
-## Run and deploy
-
-Requires Node.js 22.12+.
-
-```sh
-npm ci
-cp .env.example .env
-npm start
+```bash
+npm install
+npm run dev
 ```
 
-Open http://localhost:3000. `npm run check` and `npm test` run validation with synthetic records.
+Open http://localhost:3000. Production build: `npm run build && npm start`.
 
-Vercel invokes `api/index.js`; `vercel.json` bundles browser assets and routes requests there. The default Vercel origin is `https://pinstore-chi.vercel.app`. Set `APP_ORIGIN` for another custom domain. `src/server.js` is the local server launcher.
+## Google Sheets OAuth setup
 
-## Lookup behavior
+1. In Google Cloud Console, create/select a project and enable **Google Sheets API**.
+2. Configure the OAuth consent screen for the shop account.
+3. Create an OAuth **Web application** client ID. Add `http://localhost:3000` and your deployed app origin (for example `https://your-domain.example`) under **Authorized JavaScript origins**. No client secret belongs in this browser-only application.
+4. In **সেটিংস**, paste the client ID and save. Choose **Google অ্যাকাউন্ট সংযোগ** and authorize spreadsheet access.
+5. Choose **নতুন Spreadsheet তৈরি** or paste an existing spreadsheet ID into settings. Use **Google Sheets-এ ব্যাকআপ** for a snapshot, or **Spreadsheet থেকে পুনরুদ্ধার** to replace local store tables from the selected spreadsheet.
 
-- Registration numbers remain strings; valid calendar dates and permission are required.
-- Successful results must contain a matching BRN/DOB and a name.
-- Nonempty Bengali/English fields are displayed, including separate parent names.
-- Unknown/mismatched responses, redirects, timeouts and provider errors never count as verified records.
-- Raw upstream HTML is never executed. Provider phone/email/developer metadata is excluded.
-- Birth records are not cached or stored in a database. Results can be cleared.
+OAuth access tokens remain in memory for the current browser session; reconnect after reload or token expiry. The Google Sheets data is a backup/reporting copy, not the live database. Restoring replaces the local products, sales, purchases, parties, ledger, stock movements, message logs, and settings, so keep a JSON backup first.
 
-The API-mode limiter permits 12 requests/minute per socket address **per function instance**. It is best-effort on Vercel, not a global distributed quota. Forwarded IP headers are not trusted. Shared rate storage or Vercel Firewall rules can enforce a global quota.
+### Apps Script alternative (optional)
 
-## Optional official-portal mode
+If you prefer an Apps Script Web App instead of OAuth, you can use the fallback endpoint. Create a spreadsheet and open **Extensions → Apps Script**.
+2. Add the following script. It replaces each named tab with the latest backup snapshot.
+3. Deploy as a **Web app**, execute as your account, and choose an access setting appropriate for your private shop. Copy the deployment URL.
+4. In **সেটিংস**, paste the Web App URL into the Apps Script fallback field and save. The OAuth method above is preferred when you want spreadsheet creation/selection and restore.
 
-Set `BIRTH_PROVIDER=official` to restore manual CAPTCHA verification against `everify.bdris.gov.bd`. On Vercel, this optional mode needs Redis REST credentials (`KV_REST_API_URL` / `KV_REST_API_TOKEN` or the corresponding `UPSTASH_REDIS_REST_*` variables) and `SESSION_ENCRYPTION_KEY`, a privately generated 64-character hex key.
+```js
+function doPost(e) {
+  const body = JSON.parse(e.postData.contents || '{}');
+  if (body.action !== 'backup' || !body.data) {
+    return ContentService.createTextOutput(JSON.stringify({ok:false,error:'invalid payload'}))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.entries(body.data).forEach(([name, rows]) => {
+    let sheet = ss.getSheetByName(name) || ss.insertSheet(name);
+    sheet.clearContents();
+    if (!Array.isArray(rows) || rows.length === 0) return;
+    const columns = [...new Set(rows.flatMap(row => Object.keys(row)))];
+    sheet.getRange(1, 1, 1, columns.length).setValues([columns]);
+    const values = rows.map(row => columns.map(key => {
+      const value = row[key];
+      return value && typeof value === 'object' ? JSON.stringify(value) : (value ?? '');
+    }));
+    sheet.getRange(2, 1, values.length, columns.length).setValues(values);
+  });
+  return ContentService.createTextOutput(JSON.stringify({ok:true, backedUpAt:new Date().toISOString()}))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+```
 
-Official-mode sessions are encrypted, expire in five minutes and are consumed atomically. Local official mode uses bounded process memory. Missing official-mode settings produce a clear 503 without crashing the page. These settings are not needed for the default BDService24 mode.
+The Apps Script fallback provides one-way snapshots. OAuth mode supports creating a new spreadsheet, selecting an existing spreadsheet by ID, snapshot backup, and replacing local data from the spreadsheet. The Apps Script endpoint may be public depending on its deployment settings; protect sensitive customer financial data by choosing the most restrictive supported access configuration.
 
-See [docs/implementation.md](docs/implementation.md).
+## Offline behavior and backup warning
 
-Successful lookups display an A4 bilingual information copy based on the supplied certificate layout. Use **Print / Save PDF** to print it or select your browser’s PDF destination. Missing fields show a dash; provider text is escaped. The output is explicitly an information copy, with no official signatures, seals or record verification codes. Decorative emblem and watermark assets came from the supplied template; the Bengali font is Noto Serif Bengali, licensed under the included SIL OFL.
+After the first app load, core routes are cached for offline navigation. Product, sale, purchase and party records use IndexedDB, and the online indicator shows connection state. Google Sheets jobs remain queued if the connection drops. Browser/site data deletion, a lost device, or browser profile removal can erase the local database, so export regular JSON backups or configure the Sheets backup.
+
+## Data model
+
+| Table | Purpose |
+| --- | --- |
+| `products` | Names, barcode, category, unit, prices, quantity, low-stock level and expiry |
+| `parties` | Customer/supplier identity and opening balance |
+| `sales` / `purchases` | Immutable transaction snapshot and line items |
+| `ledger` | Due, payment and opening balance records per party |
+| `stockMovements` | Auditable sale, purchase, and manual stock changes |
+| `messageLogs` | Customer reminder messages copied/launched from the ledger |
+| `settings` | Shop profile, Google OAuth client ID/spreadsheet ID, optional Apps Script endpoint |
+| `syncQueue` | Offline backup work to retry when online |

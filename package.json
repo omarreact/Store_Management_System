@@ -1,9 +1,38 @@
 {
-  "name": "store-management-system",
-  "version": "0.1.0",
+  "name": "mudi-dokan-manager",
+  "version": "1.0.0",
   "private": true,
-  "type": "module",
-  "engines": { "node": ">=22.12.0" },
-  "scripts": { "start": "node --env-file-if-exists=.env src/server.js", "dev": "node --env-file-if-exists=.env --watch src/server.js", "test": "node --test", "check": "node --check api/index.js && node --check src/server.js && node --check src/app.js && node --check src/birth-api.js && node --check src/portal.js && node --check src/session-store.js && node --check public/app.js && node --check public/certificate.js" },
-  "dependencies": { "cheerio": "1.1.2", "tough-cookie": "6.0.0" }
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^3.10.0",
+    "@tailwindcss/postcss": "^4.3.3",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "dexie": "^4.0.8",
+    "dexie-react-hooks": "^1.1.7",
+    "html5-qrcode": "^2.3.8",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^0.468.0",
+    "next": "^16.4.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-hook-form": "^7.54.2",
+    "tailwind-merge": "^3.7.0",
+    "tailwindcss": "^4.3.3",
+    "zod": "^3.24.1",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "@types/react": "^19.0.6",
+    "@types/react-dom": "^19.0.2",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.5.31",
+    "typescript": "^5.7.3"
+  }
 }
