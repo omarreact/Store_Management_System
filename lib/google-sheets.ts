@@ -10,7 +10,7 @@ export interface GoogleSpreadsheet {
   modifiedTime?: string;
   webViewLink?: string;
 }
-declare global { interface Window { google?: { accounts?: { oauth2?: { initTokenClient: (options:{client_id:string;scope:string;callback:(response:TokenResponse)=>void;error_callback?:(error:{message?:string})=>void})=>{requestAccessToken:(options?:{prompt?:string})=>void} } } } }
+declare global { interface Window { google?: { accounts?: { oauth2?: { initTokenClient: (options:{client_id:string;scope:string;callback:(response:TokenResponse)=>void;error_callback?:(error:{message?:string})=>void})=>{requestAccessToken:(options?:{prompt?:string})=>void} } } } } }
 const SHEETS:SheetTable[]=['products','sales','purchases','parties','ledger','stockMovements','messageLogs','settings'];
 const HEADERS:Record<SheetTable,string[]>={products:['id','name','barcode','category','unit','purchasePrice','sellPrice','stockQty','minStockLevel','expiryDate','createdAt','updatedAt'],sales:['id','receiptNo','customerId','items','subtotal','discount','total','paid','due','paymentMethod','createdAt'],purchases:['id','supplierId','items','total','paid','due','createdAt'],parties:['id','name','phone','type','openingBalance','notes','createdAt'],ledger:['id','partyId','kind','amount','direction','note','referenceId','createdAt'],stockMovements:['id','productId','quantity','type','note','createdAt'],messageLogs:['id','partyId','message','createdAt'],settings:['id','shopName','phone','address','currency','language','darkMode','sheetsEndpoint','googleClientId','spreadsheetId']};
 let accessToken='';let expiresAt=0;
