@@ -1,0 +1,11 @@
+{
+  "appId": "com.pincodeit.pinstore",
+  "appName": "PIN Store",
+  "webDir": "out",
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
