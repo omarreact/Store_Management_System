@@ -50,7 +50,7 @@ export async function exportBackup(): Promise<Blob> {
   const data = {} as Snapshot;
   await db.transaction('r', ...BACKUP_TABLES.map(table => db[table]), async () => {
     for (const table of BACKUP_TABLES) {
-      data[table] = await db[table].toArray() as Record<string, unknown>[];
+      data[table] = await db[table].toArray() as unknown as Record<string, unknown>[];
     }
   });
   const snapshot: StoreBackup = { schemaVersion: 1, exportedAt: new Date().toISOString(), data };
@@ -76,6 +76,7 @@ export async function importBackup(file: Blob): Promise<void> {
   try { value = JSON.parse(await file.text()); }
   catch { throw new Error('Backup file is not valid JSON.'); }
   assertSnapshot(value);
+  const snapshot: StoreBackup = value;
   const tables = [...BACKUP_TABLES.map(table => db[table]), db.syncQueue];
   await db.transaction('rw', ...tables, async () => {
     for (const table of BACKUP_TABLES) {
@@ -85,7 +86,7 @@ export async function importBackup(file: Blob): Promise<void> {
         bulkPut: (rows: Record<string, unknown>[]) => Promise<unknown>
       };
       await target.clear();
-      if (value.data[table].length) await target.bulkPut(value.data[table]);
+      if (snapshot.data[table].length) await target.bulkPut(snapshot.data[table]);
     }
     // Old queued actions belong to the previous dataset. Request a new snapshot later.
     await db.syncQueue.clear();
