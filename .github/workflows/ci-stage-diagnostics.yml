@@ -1,7 +1,5 @@
 name: Diagnose PinStore baseline CI
 on:
-  push:
-    branches: [chore/cloudflare-vinext-compat-20261030]
   workflow_dispatch:
 permissions:
   contents: read
