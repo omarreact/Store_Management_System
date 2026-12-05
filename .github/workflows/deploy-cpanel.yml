@@ -37,7 +37,7 @@ jobs:
       # The FTP account's home folder must be the site's document root
       # (public_html). Credentials come from repository secrets.
       - name: Upload to cPanel over FTPS
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
           server: ${{ secrets.CPANEL_FTP_SERVER }}
           username: ${{ secrets.CPANEL_FTP_USERNAME }}
