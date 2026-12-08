@@ -9,6 +9,16 @@ async function queue(action: string, payload: unknown) {
 
 export async function saveProduct(input: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>, id?: number) {
   const timestamp = now();
+
+  // Barcode uniqueness check
+  if (input.barcode?.trim()) {
+    const existing = await db.products.where('barcode').equals(input.barcode.trim()).toArray();
+    const conflict = existing.find(p => p.id !== id);
+    if (conflict) {
+      throw new Error(`বারকোড "${input.barcode}" ইতিমধ্যে অন্য পণ্যে ব্যবহার হচ্ছে (${conflict.name})`);
+    }
+  }
+
   if (id) {
     await db.products.update(id, { ...input, updatedAt: timestamp });
     await queue('product.upsert', { ...input, id, updatedAt: timestamp });
@@ -59,6 +69,11 @@ export async function completeSale(input: {
   if (input.discount < 0) throw new Error('ছাড় নেগেটিভ হতে পারে না');
   if (input.paid < 0) throw new Error('পরিশোধিত টাকা নেগেটিভ হতে পারে না');
 
+  // Force customer for due payments
+  if (input.paymentMethod === 'due' && !input.customerId) {
+    throw new Error('বাকি বিক্রয়ের জন্য গ্রাহক সিলেক্ট করুন');
+  }
+
   const timestamp = now();
   const subtotal = input.items.reduce((sum, item) => {
     if (item.quantity <= 0) throw new Error(`${item.name}: পরিমাণ 0-এর বেশি হতে পারে না`);
@@ -88,7 +103,6 @@ export async function completeSale(input: {
       });
     }
 
-    // More unique receipt number
     const receiptNo = `S-${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
 
     const id = await db.sales.add({
@@ -131,6 +145,57 @@ export async function completeSale(input: {
   });
 }
 
+/**
+ * Full return / cancel of a sale.
+ * Restores stock, reverses ledger due, and deletes the sale record.
+ */
+export async function returnSale(saleId: number, reason = 'বিক্রয় ফেরত') {
+  const sale = await db.sales.get(saleId);
+  if (!sale) throw new Error('বিক্রয় পাওয়া যায়নি');
+
+  const timestamp = now();
+
+  return db.transaction('rw', db.products, db.sales, db.ledger, db.stockMovements, db.syncQueue, async () => {
+    // Restore stock for each item
+    for (const item of sale.items) {
+      const product = await db.products.get(item.productId);
+      if (product) {
+        await db.products.update(item.productId, {
+          stockQty: product.stockQty + item.quantity,
+          updatedAt: timestamp,
+        });
+        await db.stockMovements.add({
+          productId: item.productId,
+          quantity: item.quantity,
+          type: 'adjustment',
+          note: `ফেরত: ${reason} (${sale.receiptNo})`,
+          createdAt: timestamp,
+        });
+      }
+    }
+
+    // Reverse ledger due if any
+    if (sale.due > 0 && sale.customerId) {
+      await db.ledger.add({
+        partyId: sale.customerId,
+        kind: 'adjustment',
+        amount: -sale.due,
+        direction: 'receivable',
+        note: `বিক্রয় ফেরত ${sale.receiptNo}`,
+        referenceId: saleId,
+        createdAt: timestamp,
+      });
+    }
+
+    // Delete the sale
+    await db.sales.delete(saleId);
+
+    await queue('sale.return', { saleId, receiptNo: sale.receiptNo, reason, createdAt: timestamp });
+
+    return { success: true, receiptNo: sale.receiptNo };
+  });
+}
+
 export async function completePurchase(input: { supplierId?: number; items: PurchaseLine[]; paid: number }) {
   if (!input.items?.length) throw new Error('ক্রয়ের আইটেম নেই');
   if (input.paid < 0) throw new Error('পরিশোধিত টাকা নেগেটিভ হতে পারে না');
@@ -149,7 +214,6 @@ export async function completePurchase(input: { supplierId?: number; items: Purc
       const p = await db.products.get(item.productId);
       if (!p) throw new Error(`${item.name}: পণ্য পাওয়া যায়নি`);
 
-      // Weighted average purchase price
       const oldQty = p.stockQty || 0;
       const oldCost = p.purchasePrice || 0;
       const newQty = oldQty + item.quantity;
@@ -157,7 +221,7 @@ export async function completePurchase(input: { supplierId?: number; items: Purc
 
       await db.products.update(item.productId, {
         stockQty: newQty,
-        purchasePrice: Math.round(newAvg * 100) / 100, // round to 2 decimals
+        purchasePrice: Math.round(newAvg * 100) / 100,
         updatedAt: timestamp,
       });
 
