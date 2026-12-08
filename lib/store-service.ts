@@ -60,28 +60,55 @@ async function consumeFIFO(productId: number, qtyNeeded: number): Promise<number
   return totalCost;
 }
 
-export async function saveProduct(input: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>, id?: number) {
+/** Normalise a barcode for storage and comparison (trim + collapse inner whitespace, case-insensitive compare). */
+export function normalizeBarcode(value: string | undefined | null) {
+  return (value ?? '').replace(/\s+/g, ' ').trim();
+}
+
+const barcodeKey = (value: string | undefined | null) => normalizeBarcode(value).toLowerCase();
+
+export async function saveProduct(input: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>, id?: number): Promise<number> {
   const timestamp = now();
-  if (id) {
-    await db.products.update(id, { ...input, updatedAt: timestamp });
-    await queue('product.upsert', { ...input, id, updatedAt: timestamp });
-    return id;
-  }
-  const newId = await db.products.add({ ...input, createdAt: timestamp, updatedAt: timestamp });
+  const barcode = normalizeBarcode(input.barcode);
+  const data = { ...input, barcode };
 
-  // Create initial batch if opening stock > 0
-  if (input.stockQty > 0) {
-    await db.stockBatches.add({
-      productId: newId as number,
-      quantity: input.stockQty,
-      unitCost: input.purchasePrice || 0,
-      receivedAt: timestamp,
-      note: 'Opening stock',
-    });
-  }
+  return db.transaction('rw', db.products, db.stockBatches, db.syncQueue, async () => {
+    // Barcode uniqueness (app-level: older databases may already contain duplicates,
+    // so a unique IndexedDB index would make the upgrade fail).
+    if (barcode) {
+      const current = id ? await db.products.get(id) : undefined;
+      // Editing a product whose barcode did not change must not be blocked by legacy duplicates.
+      const unchanged = current && barcodeKey(current.barcode) === barcodeKey(barcode);
+      if (!unchanged) {
+        const key = barcodeKey(barcode);
+        const conflict = await db.products.filter((p) => p.id !== id && barcodeKey(p.barcode) === key).first();
+        if (conflict) {
+          throw new Error(`বারকোড "${barcode}" ইতিমধ্যে অন্য পণ্যে ব্যবহার হচ্ছে (${conflict.name})`);
+        }
+      }
+    }
 
-  await queue('product.upsert', { ...input, id: newId });
-  return newId;
+    if (id) {
+      await db.products.update(id, { ...data, updatedAt: timestamp });
+      await queue('product.upsert', { ...data, id, updatedAt: timestamp });
+      return id;
+    }
+    const newId = (await db.products.add({ ...data, createdAt: timestamp, updatedAt: timestamp })) as number;
+
+    // Create initial batch if opening stock > 0
+    if (data.stockQty > 0) {
+      await db.stockBatches.add({
+        productId: newId,
+        quantity: data.stockQty,
+        unitCost: data.purchasePrice || 0,
+        receivedAt: timestamp,
+        note: 'Opening stock',
+      });
+    }
+
+    await queue('product.upsert', { ...data, id: newId });
+    return newId;
+  });
 }
 
 export async function deleteProduct(id: number) {
@@ -127,7 +154,7 @@ export async function completeSale(input: {
 
   const timestamp = now();
 
-  return db.transaction('rw', db.products, db.sales, db.ledger, db.stockMovements, db.stockBatches, db.syncQueue, async () => {
+  return db.transaction('rw', [db.products, db.sales, db.ledger, db.stockMovements, db.stockBatches, db.syncQueue], async () => {
     const processedItems: SaleLine[] = [];
     let subtotal = 0;
 
@@ -172,6 +199,11 @@ export async function completeSale(input: {
     const paid = Math.min(total, Math.max(0, input.paid));
     const due = total - paid;
 
+    // A balance that is not paid must be attached to a customer, otherwise it is lost.
+    if (due > 0 && !input.customerId) {
+      throw new Error('বাকি বিক্রয়ের জন্য গ্রাহক সিলেক্ট করুন');
+    }
+
     const receiptNo = `S-${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
 
     const id = await db.sales.add({
@@ -215,6 +247,70 @@ export async function completeSale(input: {
   });
 }
 
+/**
+ * Full return / cancel of a sale.
+ *  - restores product stock and FIFO batches (at the cost the goods were sold at)
+ *  - reverses any unpaid balance on the customer's ledger
+ *  - keeps the sale for audit, marked as returned (so it cannot be returned twice)
+ * Partial returns are not supported.
+ */
+export async function returnSale(saleId: number, reason = 'বিক্রয় ফেরত') {
+  const timestamp = now();
+
+  return db.transaction('rw', [db.products, db.sales, db.ledger, db.stockMovements, db.stockBatches, db.syncQueue], async () => {
+    // Read inside the transaction so two quick clicks cannot both pass the check.
+    const sale = await db.sales.get(saleId);
+    if (!sale) throw new Error('বিক্রয় পাওয়া যায়নি');
+    if (sale.returnedAt) throw new Error(`রসিদ ${sale.receiptNo} আগেই ফেরত নেওয়া হয়েছে`);
+
+    const skipped: string[] = [];
+    for (const item of sale.items) {
+      const product = await db.products.get(item.productId);
+      if (!product) {
+        skipped.push(item.name);
+        continue;
+      }
+      // Legacy product without batches: snapshot current stock first so batches stay in sync.
+      await ensureInitialBatch(product);
+      await db.stockBatches.add({
+        productId: item.productId,
+        quantity: item.quantity,
+        unitCost: item.purchasePrice || 0,
+        receivedAt: sale.createdAt,
+        note: `ফেরত ${sale.receiptNo}`,
+      });
+      await db.products.update(item.productId, {
+        stockQty: product.stockQty + item.quantity,
+        updatedAt: timestamp,
+      });
+      await db.stockMovements.add({
+        productId: item.productId,
+        quantity: item.quantity,
+        type: 'return',
+        note: `ফেরত: ${reason} (${sale.receiptNo})`,
+        createdAt: timestamp,
+      });
+    }
+
+    if (sale.due > 0 && sale.customerId) {
+      await db.ledger.add({
+        partyId: sale.customerId,
+        kind: 'sale_return',
+        amount: sale.due,
+        direction: 'receivable',
+        note: `বিক্রয় ফেরত ${sale.receiptNo}`,
+        referenceId: saleId,
+        createdAt: timestamp,
+      });
+    }
+
+    await db.sales.update(saleId, { returnedAt: timestamp, returnReason: reason });
+    await queue('sale.return', { saleId, receiptNo: sale.receiptNo, reason, createdAt: timestamp });
+
+    return { success: true, receiptNo: sale.receiptNo, refundPaid: sale.paid, reversedDue: sale.customerId ? sale.due : 0, skipped };
+  });
+}
+
 export async function completePurchase(input: { supplierId?: number; items: PurchaseLine[]; paid: number }) {
   if (!input.items?.length) throw new Error('ক্রয়ের আইটেম নেই');
   if (input.paid < 0) throw new Error('পরিশোধিত টাকা নেগেটিভ হতে পারে না');
@@ -228,7 +324,7 @@ export async function completePurchase(input: { supplierId?: number; items: Purc
   const paid = Math.min(total, Math.max(0, input.paid));
   const due = total - paid;
 
-  return db.transaction('rw', db.products, db.purchases, db.ledger, db.stockMovements, db.stockBatches, db.syncQueue, async () => {
+  return db.transaction('rw', [db.products, db.purchases, db.ledger, db.stockMovements, db.stockBatches, db.syncQueue], async () => {
     for (const item of input.items) {
       const p = await db.products.get(item.productId);
       if (!p) throw new Error(`${item.name}: পণ্য পাওয়া যায়নি`);

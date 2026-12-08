@@ -48,6 +48,8 @@ export interface Sale {
   due: number;
   paymentMethod: PaymentMethod;
   createdAt: string;
+  returnedAt?: string; // set when the whole sale was returned/cancelled
+  returnReason?: string;
 }
 
 export interface PurchaseLine {
@@ -81,7 +83,7 @@ export interface StockBatch {
 export interface LedgerEntry {
   id?: number;
   partyId: number;
-  kind: 'sale_due' | 'purchase_due' | 'payment_received' | 'payment_made' | 'opening_balance' | 'adjustment';
+  kind: 'sale_due' | 'purchase_due' | 'payment_received' | 'payment_made' | 'opening_balance' | 'adjustment' | 'sale_return';
   amount: number;
   direction: 'receivable' | 'payable';
   note: string;
@@ -93,7 +95,7 @@ export interface StockMovement {
   id?: number;
   productId: number;
   quantity: number;
-  type: 'sale' | 'purchase' | 'adjustment';
+  type: 'sale' | 'purchase' | 'adjustment' | 'return';
   note: string;
   createdAt: string;
 }
