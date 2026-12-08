@@ -7,10 +7,6 @@ async function queue(action: string, payload: unknown) {
   await db.syncQueue.add({ action, payload, createdAt: now(), attempts: 0 });
 }
 
-/**
- * Ensure a product has at least one batch representing its current stock.
- * Used for migration of existing products that were created before FIFO.
- */
 async function ensureInitialBatch(product: Product) {
   if (!product.id || product.stockQty <= 0) return;
   const existing = await db.stockBatches.where('productId').equals(product.id).count();
@@ -25,27 +21,17 @@ async function ensureInitialBatch(product: Product) {
   }
 }
 
-/**
- * Consume quantity from oldest batches (FIFO).
- * Returns the actual cost of goods sold.
- */
 async function consumeFIFO(productId: number, qtyNeeded: number): Promise<number> {
-  const batches = await db.stockBatches
-    .where('productId')
-    .equals(productId)
-    .sortBy('receivedAt');
-
+  const batches = await db.stockBatches.where('productId').equals(productId).sortBy('receivedAt');
   let remaining = qtyNeeded;
   let totalCost = 0;
 
   for (const batch of batches) {
     if (remaining <= 0) break;
     if (batch.quantity <= 0) continue;
-
     const take = Math.min(batch.quantity, remaining);
     totalCost += take * batch.unitCost;
     remaining -= take;
-
     if (take >= batch.quantity) {
       await db.stockBatches.delete(batch.id!);
     } else {
@@ -53,23 +39,30 @@ async function consumeFIFO(productId: number, qtyNeeded: number): Promise<number
     }
   }
 
-  if (remaining > 0.001) {
-    throw new Error('FIFO: পর্যাপ্ত ব্যাচ নেই');
-  }
-
+  if (remaining > 0.001) throw new Error('FIFO: পর্যাপ্ত ব্যাচ নেই');
   return totalCost;
 }
 
 export async function saveProduct(input: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>, id?: number) {
   const timestamp = now();
+
+  // Barcode uniqueness
+  if (input.barcode?.trim()) {
+    const existing = await db.products.where('barcode').equals(input.barcode.trim()).toArray();
+    const conflict = existing.find((p) => p.id !== id);
+    if (conflict) {
+      throw new Error(`বারকোড "${input.barcode}" ইতিমধ্যে অন্য পণ্যে ব্যবহার হচ্ছে (${conflict.name})`);
+    }
+  }
+
   if (id) {
     await db.products.update(id, { ...input, updatedAt: timestamp });
     await queue('product.upsert', { ...input, id, updatedAt: timestamp });
     return id;
   }
+
   const newId = await db.products.add({ ...input, createdAt: timestamp, updatedAt: timestamp });
 
-  // Create initial batch if opening stock > 0
   if (input.stockQty > 0) {
     await db.stockBatches.add({
       productId: newId as number,
@@ -124,6 +117,9 @@ export async function completeSale(input: {
   if (!input.items?.length) throw new Error('কার্ট খালি');
   if (input.discount < 0) throw new Error('ছাড় নেগেটিভ হতে পারে না');
   if (input.paid < 0) throw new Error('পরিশোধিত টাকা নেগেটিভ হতে পারে না');
+  if (input.paymentMethod === 'due' && !input.customerId) {
+    throw new Error('বাকি বিক্রয়ের জন্য গ্রাহক সিলেক্ট করুন');
+  }
 
   const timestamp = now();
 
@@ -141,8 +137,6 @@ export async function completeSale(input: {
       }
 
       await ensureInitialBatch(product);
-
-      // FIFO consumption — get actual cost
       const cogs = await consumeFIFO(item.productId, item.quantity);
       const avgCost = item.quantity > 0 ? cogs / item.quantity : 0;
 
@@ -159,19 +153,17 @@ export async function completeSale(input: {
         createdAt: timestamp,
       });
 
-      const line: SaleLine = {
+      processedItems.push({
         ...item,
         purchasePrice: Math.round(avgCost * 100) / 100,
         lineDiscount: item.lineDiscount || 0,
-      };
-      processedItems.push(line);
+      });
       subtotal += item.quantity * item.unitPrice - (item.lineDiscount || 0);
     }
 
     const total = Math.max(0, subtotal - input.discount);
     const paid = Math.min(total, Math.max(0, input.paid));
     const due = total - paid;
-
     const receiptNo = `S-${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
 
     const id = await db.sales.add({
@@ -198,20 +190,65 @@ export async function completeSale(input: {
       });
     }
 
-    await queue('sale.create', {
-      id,
-      receiptNo,
-      items: processedItems,
-      subtotal,
-      discount: input.discount,
-      total,
-      paid,
-      due,
-      paymentMethod: input.paymentMethod,
-      createdAt: timestamp,
-    });
-
+    await queue('sale.create', { id, receiptNo, items: processedItems, subtotal, discount: input.discount, total, paid, due, paymentMethod: input.paymentMethod, createdAt: timestamp });
     return { id, receiptNo, total, due };
+  });
+}
+
+/**
+ * Full return of a sale (FIFO-aware).
+ * Restores quantity by creating a new return batch at the original COGS.
+ */
+export async function returnSale(saleId: number, reason = 'বিক্রয় ফেরত') {
+  const sale = await db.sales.get(saleId);
+  if (!sale) throw new Error('বিক্রয় পাওয়া যায়নি');
+
+  const timestamp = now();
+
+  return db.transaction('rw', db.products, db.sales, db.ledger, db.stockMovements, db.stockBatches, db.syncQueue, async () => {
+    for (const item of sale.items) {
+      const product = await db.products.get(item.productId);
+      if (!product) continue;
+
+      // Restore as a new batch at the original FIFO cost
+      await db.stockBatches.add({
+        productId: item.productId,
+        quantity: item.quantity,
+        unitCost: item.purchasePrice || product.purchasePrice || 0,
+        receivedAt: timestamp,
+        note: `ফেরত: ${reason} (${sale.receiptNo})`,
+      });
+
+      await db.products.update(item.productId, {
+        stockQty: product.stockQty + item.quantity,
+        updatedAt: timestamp,
+      });
+
+      await db.stockMovements.add({
+        productId: item.productId,
+        quantity: item.quantity,
+        type: 'adjustment',
+        note: `ফেরত: ${reason} (${sale.receiptNo})`,
+        createdAt: timestamp,
+      });
+    }
+
+    if (sale.due > 0 && sale.customerId) {
+      await db.ledger.add({
+        partyId: sale.customerId,
+        kind: 'adjustment',
+        amount: -sale.due,
+        direction: 'receivable',
+        note: `বিক্রয় ফেরত ${sale.receiptNo}`,
+        referenceId: saleId,
+        createdAt: timestamp,
+      });
+    }
+
+    await db.sales.delete(saleId);
+    await queue('sale.return', { saleId, receiptNo: sale.receiptNo, reason, createdAt: timestamp });
+
+    return { success: true, receiptNo: sale.receiptNo };
   });
 }
 
@@ -235,19 +272,17 @@ export async function completePurchase(input: { supplierId?: number; items: Purc
 
       await ensureInitialBatch(p);
 
-      // Create a new FIFO batch
       await db.stockBatches.add({
         productId: item.productId,
         quantity: item.quantity,
         unitCost: item.unitCost,
         receivedAt: timestamp,
-        purchaseId: undefined, // will be set after purchase is created if needed
         note: 'ক্রয়',
       });
 
       await db.products.update(item.productId, {
         stockQty: (p.stockQty || 0) + item.quantity,
-        purchasePrice: item.unitCost, // last purchase price for reference
+        purchasePrice: item.unitCost,
         updatedAt: timestamp,
       });
 
@@ -260,13 +295,7 @@ export async function completePurchase(input: { supplierId?: number; items: Purc
       });
     }
 
-    const id = await db.purchases.add({
-      ...input,
-      total,
-      paid,
-      due,
-      createdAt: timestamp,
-    });
+    const id = await db.purchases.add({ ...input, total, paid, due, createdAt: timestamp });
 
     if (due > 0 && input.supplierId) {
       await db.ledger.add({
@@ -308,7 +337,6 @@ export async function adjustStock(productId: number, quantity: number, note: str
 
   await db.transaction('rw', db.products, db.stockMovements, db.stockBatches, async () => {
     if (quantity > 0) {
-      // Positive adjustment — create a new batch at current purchase price
       await db.stockBatches.add({
         productId,
         quantity,
@@ -317,7 +345,6 @@ export async function adjustStock(productId: number, quantity: number, note: str
         note: note || 'ম্যানুয়াল বাড়ানো',
       });
     } else {
-      // Negative adjustment — consume via FIFO
       await ensureInitialBatch(p);
       await consumeFIFO(productId, Math.abs(quantity));
     }
@@ -326,13 +353,7 @@ export async function adjustStock(productId: number, quantity: number, note: str
     if (newQty < 0) throw new Error('স্টক ঋণাত্মক হতে পারে না');
 
     await db.products.update(productId, { stockQty: newQty, updatedAt: timestamp });
-    await db.stockMovements.add({
-      productId,
-      quantity,
-      type: 'adjustment',
-      note,
-      createdAt: timestamp,
-    });
+    await db.stockMovements.add({ productId, quantity, type: 'adjustment', note, createdAt: timestamp });
   });
 
   await queue('stock.adjust', { productId, quantity, note, createdAt: timestamp });
@@ -350,7 +371,6 @@ export async function getSettings(): Promise<ShopSettings> {
   };
 }
 
-/** Utility: get current FIFO batches for a product (for UI / reports) */
 export async function getBatches(productId: number): Promise<StockBatch[]> {
   return db.stockBatches.where('productId').equals(productId).sortBy('receivedAt');
 }
