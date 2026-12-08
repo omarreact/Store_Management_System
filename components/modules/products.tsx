@@ -38,11 +38,13 @@ export function Products() {
     setError('');
     try {
       await saveProduct({ ...data, expiryDate: data.expiryDate || undefined }, editing?.id);
+      setError('');
       setMsg(editing ? 'পণ্য আপডেট হয়েছে' : 'নতুন পণ্য যোগ হয়েছে');
       setAdding(false);
       setEditing(undefined);
       form.reset();
     } catch (e) {
+      setMsg('');
       setError(e instanceof Error ? e.message : 'পণ্য সংরক্ষণ ব্যর্থ');
     }
   }
@@ -120,6 +122,7 @@ export function Products() {
                 <Input type="date" {...form.register('expiryDate')} />
               </Field>
             </div>
+            {error && <p role="alert" style={{ color: '#b91c1c', fontWeight: 600 }}>{error}</p>}
             {form.formState.errors.name && <p className="muted">{form.formState.errors.name.message}</p>}
             <div className="form-actions">
               <Button type="submit">

@@ -10,7 +10,9 @@ import { Card, Empty, Button, PageTitle } from '@/components/ui';
 import { cash, pageInfo, partyBalance, Stat } from './shared';
 
 export function Reports() {
-  const sales = useLiveQuery(() => db.sales.toArray(), []) ?? [];
+  const allSales = useLiveQuery(() => db.sales.toArray(), []) ?? [];
+  // Returned/cancelled sales stay in the database for audit but are excluded from totals.
+  const sales = allSales.filter((s) => !s.returnedAt);
   const purchases = useLiveQuery(() => db.purchases.toArray(), []) ?? [];
   const products = useLiveQuery(() => db.products.toArray(), []) ?? [];
   const ledger = useLiveQuery(() => db.ledger.toArray(), []) ?? [];
@@ -28,13 +30,18 @@ export function Reports() {
     0
   );
 
-  const latestSales = [...sales].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 15);
+  const debtors = parties.filter((p) => (p.type === 'customer' || p.type === 'both') && partyBalance(ledger, p.id!, 'receivable') > 0);
+  const latestSales = [...allSales].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 15);
 
   async function handleReturn(saleId: number, receiptNo: string) {
-    if (!confirm(`রসিদ ${receiptNo} ফেরত নেবেন? স্টক ফিরে আসবে এবং বাকি বাতিল হবে।`)) return;
+    if (!confirm(`রসিদ ${receiptNo} সম্পূর্ণ ফেরত নেবেন? স্টক ফিরে আসবে এবং বাকি বাতিল হবে। এটি আর পূর্বাবস্থায় ফেরানো যাবে না।`)) return;
     try {
-      await returnSale(saleId, 'ইউজার ফেরত');
-      setMsg(`রসিদ ${receiptNo} সফলভাবে ফেরত হয়েছে`);
+      const r = await returnSale(saleId, 'ইউজার ফেরত');
+      setMsg(
+        `রসিদ ${receiptNo} ফেরত হয়েছে।` +
+          (r.refundPaid > 0 ? ` গ্রাহককে ${money(r.refundPaid)} ফেরত দিন।` : '') +
+          (r.skipped.length ? ` মুছে ফেলা পণ্যের স্টক ফেরানো যায়নি: ${r.skipped.join(', ')}` : '')
+      );
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'ফেরত ব্যর্থ হয়েছে');
     }
@@ -55,7 +62,7 @@ export function Reports() {
       `Customer receivable: BDT ${
         Math.max(
           0,
-          ledger.filter((e) => e.direction === 'receivable').reduce((n, e) => n + (['sale_due', 'opening_balance'].includes(e.kind) ? e.amount : -e.amount), 0)
+          ledger.filter((e) => e.direction === 'receivable').reduce((n, e) => n + (['sale_due', 'opening_balance', 'adjustment'].includes(e.kind) ? e.amount : -e.amount), 0)
         ).toFixed(2)
       }`,
       14,
@@ -131,11 +138,15 @@ export function Reports() {
                     <td>{s.receiptNo}</td>
                     <td>{new Date(s.createdAt).toLocaleString('bn-BD', { dateStyle: 'short', timeStyle: 'short' })}</td>
                     <td>{money(s.total)}</td>
-                    <td>{s.due ? money(s.due) : <span className="badge good">পরিশোধিত</span>}</td>
+                    <td>{s.returnedAt ? '—' : s.due ? money(s.due) : <span className="badge good">পরিশোধিত</span>}</td>
                     <td>
-                      <button className="btn danger small" onClick={() => void handleReturn(s.id!, s.receiptNo)}>
-                        ফেরত
-                      </button>
+                      {s.returnedAt ? (
+                        <span className="badge warn">ফেরত হয়েছে</span>
+                      ) : (
+                        <button className="btn danger small" onClick={() => void handleReturn(s.id!, s.receiptNo)}>
+                          ফেরত
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -152,12 +163,16 @@ export function Reports() {
           <div className="section-head">
             <h2>গ্রাহকের বাকি তালিকা</h2>
           </div>
-          {parties.filter((p) => (p.type === 'customer' || p.type === 'both') && partyBalance(ledger, p.id!, 'receivable') > 0).map((p) => (
-            <div className="alert-row" key={p.id}>
-              <span>{p.name}</span>
-              <b>{money(partyBalance(ledger, p.id!, 'receivable'))}</b>
-            </div>
-          )) || <Empty text="গ্রাহকের বাকি নেই" />}
+          {debtors.length ? (
+            debtors.map((p) => (
+              <div className="alert-row" key={p.id}>
+                <span>{p.name}</span>
+                <b>{money(partyBalance(ledger, p.id!, 'receivable'))}</b>
+              </div>
+            ))
+          ) : (
+            <Empty text="গ্রাহকের বাকি নেই" />
+          )}
         </Card>
         <Card>
           <div className="section-head">

@@ -9,7 +9,7 @@ import { cash, pageInfo, Stat, greeting } from './shared';
 
 export function Dashboard() {
   const products = useLiveQuery(() => db.products.toArray(), []) ?? [];
-  const sales = useLiveQuery(() => db.sales.toArray(), []) ?? [];
+  const sales = (useLiveQuery(() => db.sales.toArray(), []) ?? []).filter((s) => !s.returnedAt);
   const parties = useLiveQuery(() => db.parties.toArray(), []) ?? [];
   const ledger = useLiveQuery(() => db.ledger.toArray(), []) ?? [];
 
