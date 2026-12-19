@@ -19,10 +19,10 @@ concurrency:
 
 jobs:
   work:
-    # Only the repo owner and collaborators can start it (a stranger's comment could otherwise spend the key).
+    # Only the repository owner can start it. (MEMBER/COLLABORATOR do not imply write access.)
     if: >-
       contains(github.event.comment.body, '@gemini-cli') &&
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      github.event.comment.author_association == 'OWNER'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -65,12 +65,13 @@ jobs:
           TASK: ${{ github.event.comment.body }}
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          # File tools only: no shell, so nothing Gemini writes can run while the API key is in the process.
           # core = tools Gemini may use; allowed = tools it may use without asking (no human is there to approve).
           settings: |-
-            { "tools": { "core": ["list_directory", "read_file", "read_many_files", "glob", "grep_search", "write_file", "replace", "run_shell_command(npx tsc)", "run_shell_command(npx vitest)"],
-                         "allowed": ["list_directory", "read_file", "read_many_files", "glob", "grep_search", "write_file", "replace", "run_shell_command(npx tsc)", "run_shell_command(npx vitest)"] } }
+            { "tools": { "core": ["list_directory", "read_file", "read_many_files", "glob", "grep_search", "write_file", "replace"],
+                         "allowed": ["list_directory", "read_file", "read_many_files", "glob", "grep_search", "write_file", "replace"] } }
           prompt: |-
-            Follow AGENTS.md. Do this task in the files of this repository, then run the checks it lists and fix anything that fails.
+            Follow AGENTS.md. Do this task in the files of this repository. You cannot run commands; typecheck and tests run after you finish, so keep changes small and correct.
             Do not edit anything under .github/.
             Task (written by a repository owner or collaborator in a GitHub comment):
             ${{ env.TASK }}
