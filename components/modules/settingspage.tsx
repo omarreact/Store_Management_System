@@ -5,8 +5,11 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowDownToLine, ArrowUpFromLine, Check, Cloud, FileText, RefreshCw } from 'lucide-react';
 import { db } from '@/db/database';
 import { getSettings } from '@/lib/store-service';
-import { backupSpreadsheet, connectGoogle, createSpreadsheet, getGoogleAccountEmail, listSpreadsheets, restoreSpreadsheet, type GoogleSpreadsheet } from '@/lib/google-sheets';
-import { exportBackup, importBackup, syncBackup } from '@/lib/sheets';
+import { connectGoogle, createSpreadsheet, getGoogleAccountEmail, listSpreadsheets, restoreSpreadsheet, type GoogleSpreadsheet } from '@/lib/google-sheets';
+import { syncBackup } from '@/lib/sheets';
+import { exportBackup, importBackup } from '@/lib/backup';
+import { rememberGoogleAccount } from '@/lib/google-sheets';
+import { Protection } from './protection';
 import type { ShopSettings } from '@/types';
 import { Button, Card, Field, Input, PageTitle } from '@/components/ui';
 import { pageInfo } from './shared';
@@ -23,7 +26,7 @@ export function SettingsPage(){
   const selectedSheet=googleSheets.find(sheet=>sheet.id===current.spreadsheetId);
   const canBackup=(Boolean(googleToken&&selectedSheet)||Boolean(current.sheetsEndpoint))&&!busy;
 
-  async function save(){await db.settings.put(current);setForm(undefined);setNotice('দোকানের সেটিংস সংরক্ষিত হয়েছে')}
+  async function save(){const latest=await getSettings();await db.settings.put({...current,autoBackup:latest.autoBackup});setForm(undefined);setNotice('দোকানের সেটিংস সংরক্ষিত হয়েছে')}
   async function selectSpreadsheet(id:string){
     const updated={...current,spreadsheetId:id||undefined};
     await db.settings.put(updated);
@@ -42,6 +45,7 @@ export function SettingsPage(){
   }
   async function restore(file?:File){
     if(!file)return;
+    if(!confirm('এই ফাইলের তথ্য দিয়ে এই ডিভাইসের সব বর্তমান তথ্য প্রতিস্থাপন হবে। বর্তমান তথ্যের একটি কপি আগে নিজে সংরক্ষণ করা হবে। চালিয়ে যাবেন?'))return;
     try{await importBackup(file);setNotice('ব্যাকআপ পুনরুদ্ধার হয়েছে')}
     catch(e){setNotice(e instanceof Error?e.message:'ব্যাকআপ আমদানি ব্যর্থ')}
   }
@@ -53,6 +57,7 @@ export function SettingsPage(){
       setGoogleToken(token);
       const [email,sheets]=await Promise.all([getGoogleAccountEmail(token),listSpreadsheets(token)]);
       setGoogleEmail(email);
+      rememberGoogleAccount(email);
       setGoogleSheets(sheets);
       setNotice(email+' · '+sheets.length+'টি Spreadsheet পাওয়া গেছে। একটি বেছে নিন অথবা নতুন তৈরি করুন।');
     }catch(e){setNotice(e instanceof Error?e.message:'Google সংযোগ ব্যর্থ')}
@@ -85,13 +90,9 @@ export function SettingsPage(){
     setBusy(true);
     try{
       if(!navigator.onLine)throw new Error('Google Sheets ব্যাকআপের জন্য ইন্টারনেট সংযোগ প্রয়োজন');
-      if(googleToken&&selectedSheet&&current.spreadsheetId){
-        await backupSpreadsheet(googleToken,current.spreadsheetId);
-        setNotice('Google Sheets backup সম্পন্ন হয়েছে');
-      }else{
-        await syncBackup();
-        setNotice('Apps Script-এ backup পাঠানো হয়েছে; শিটে দেখে নিশ্চিত করুন');
-      }
+      // One path for manual and automatic backups: it also clears the "unsent changes" marker.
+      const result=await syncBackup();
+      setNotice(result.via==='google-sheets'?'Google Sheets backup সম্পন্ন হয়েছে':'Apps Script-এ backup পাঠানো হয়েছে; শিটে দেখে নিশ্চিত করুন');
     }catch(e){setNotice(e instanceof Error?e.message:'সিঙ্ক ব্যর্থ হয়েছে')}
     finally{setBusy(false)}
   }
@@ -156,6 +157,7 @@ export function SettingsPage(){
         </div>
       </Card>
     </div>
+    <Protection/>
     <Card className="space-top">
       <div className="section-head"><h2>গোপনীয়তা ও ডেটা</h2></div>
       <p className="muted">কোনো দোকান-লগইন নেই। আপনার পণ্য, বিক্রয়, ক্রয় ও পার্টির তথ্য এই ব্রাউজারের IndexedDB-তে থাকে। Google account সংযোগ করলে নির্বাচিত Spreadsheet-এ backup রাখা হবে। ব্রাউজারের ডেটা মুছে ফেললে তথ্য হারাতে পারে; JSON/Sheets backup রাখুন।</p>

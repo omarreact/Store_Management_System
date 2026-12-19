@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type {
+  AutoBackup,
   LedgerEntry,
   MessageLog,
   Party,
@@ -23,6 +24,7 @@ export class StoreDatabase extends Dexie {
   messageLogs!: EntityTable<MessageLog, 'id'>;
   syncQueue!: EntityTable<SyncJob, 'id'>;
   settings!: EntityTable<ShopSettings, 'id'>;
+  autoBackups!: EntityTable<AutoBackup, 'id'>;
 
   constructor() {
     super('MudiDokanDB');
@@ -51,6 +53,17 @@ export class StoreDatabase extends Dexie {
       messageLogs: '++id, partyId, createdAt',
       syncQueue: '++id, createdAt, attempts',
       settings: 'id',
+    });
+
+    // v3: automatic on-device safety snapshots
+    this.version(3).stores({
+      autoBackups: '++id, createdAt',
+    });
+
+    // Another tab upgraded the schema: release the connection so it is not blocked.
+    this.on('versionchange', () => {
+      this.close();
+      if (typeof window !== 'undefined') window.location.reload();
     });
   }
 }

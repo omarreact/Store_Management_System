@@ -1,5 +1,36 @@
 'use client';
 import { useEffect } from 'react';
-import { flushSyncQueue } from '@/lib/sheets';
+import { startAutomation } from '@/lib/auto';
 import { useAppStore } from '@/stores/app-store';
-export function Providers({children}:{children:React.ReactNode}){const setOnline=useAppStore(s=>s.setOnline);useEffect(()=>{const update=()=>{setOnline(navigator.onLine);if(navigator.onLine)void flushSyncQueue().catch(console.error)};update();window.addEventListener('online',update);window.addEventListener('offline',update);if('serviceWorker'in navigator)void navigator.serviceWorker.register('/sw.js').catch(console.error);return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update)}},[setOnline]);return children;}
+
+const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
+
+export function Providers({ children }: { children: React.ReactNode }) {
+  const setOnline = useAppStore((s) => s.setOnline);
+  const setUpdateReady = useAppStore((s) => s.setUpdateReady);
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    const stopAutomation = startAutomation();
+
+    if ('serviceWorker' in navigator) {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      // A new service worker took over: tell the user instead of reloading under their feet (the POS cart lives in memory).
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController) setUpdateReady(true);
+      });
+      void navigator.serviceWorker.register(`${BASE}/sw.js`, { scope: `${BASE}/` }).then((reg) => reg.update().catch(() => {})).catch(console.error);
+    }
+
+    return () => {
+      stopAutomation();
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, [setOnline, setUpdateReady]);
+
+  return children;
+}
