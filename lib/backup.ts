@@ -56,6 +56,11 @@ export function parseBackup(text: string): BackupFile {
     const rule = ROW_RULES[name as BackupTable];
     if (rule && !rows.every((r) => rule(r as Record<string, unknown>))) throw new Error(`ব্যাকআপের "${name}" অংশে ভুল তথ্য আছে`);
   }
+  // An incomplete file would wipe the missing tables on restore: require every table the format had.
+  const required = BACKUP_TABLES.filter((t) => t !== 'stockBatches' || Number(parsed.schemaVersion) >= 2);
+  for (const name of required) {
+    if (!Array.isArray(data[name])) throw new Error(`ব্যাকআপ ফাইলে "${name}" অংশ নেই (অসম্পূর্ণ ফাইল)`);
+  }
   if (!Array.isArray(data.products) && !Array.isArray(data.sales)) throw new Error('ব্যাকআপ ফাইলে কোনো পণ্য বা বিক্রয় নেই');
   return parsed as unknown as BackupFile;
 }

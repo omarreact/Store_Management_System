@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowDownToLine, ArrowUpFromLine, Check, Cloud, FileText, RefreshCw } from 'lucide-react';
 import { db } from '@/db/database';
-import { getSettings } from '@/lib/store-service';
+import { getSettings, markDirty } from '@/lib/store-service';
 import { connectGoogle, createSpreadsheet, getGoogleAccountEmail, listSpreadsheets, restoreSpreadsheet, type GoogleSpreadsheet } from '@/lib/google-sheets';
 import { syncBackup } from '@/lib/sheets';
 import { exportBackup, importBackup } from '@/lib/backup';
@@ -26,10 +26,11 @@ export function SettingsPage(){
   const selectedSheet=googleSheets.find(sheet=>sheet.id===current.spreadsheetId);
   const canBackup=(Boolean(googleToken&&selectedSheet)||Boolean(current.sheetsEndpoint))&&!busy;
 
-  async function save(){const latest=await getSettings();await db.settings.put({...current,autoBackup:latest.autoBackup});setForm(undefined);setNotice('দোকানের সেটিংস সংরক্ষিত হয়েছে')}
+  async function save(){const latest=await getSettings();await db.settings.put({...current,autoBackup:latest.autoBackup});await markDirty('settings.save');setForm(undefined);setNotice('দোকানের সেটিংস সংরক্ষিত হয়েছে')}
   async function selectSpreadsheet(id:string){
     const updated={...current,spreadsheetId:id||undefined};
     await db.settings.put(updated);
+    await markDirty('settings.save');
     setForm(updated);
     setNotice(id?'ব্যাকআপের Spreadsheet সংরক্ষিত হয়েছে':'Spreadsheet নির্বাচন বাতিল করা হয়েছে');
   }

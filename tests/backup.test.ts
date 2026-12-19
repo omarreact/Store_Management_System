@@ -119,3 +119,11 @@ describe('automatic snapshots', () => {
     expect(all.filter((s) => s.reason === 'daily')).toHaveLength(7); // dailies are not pushed out by the others
   });
 });
+
+describe('review fixes', () => {
+  it('rejects a backup that is missing required tables', async () => {
+    const { parseBackup } = await import('@/lib/backup');
+    const partial = JSON.stringify({ schemaVersion: 2, exportedAt: 'x', data: { products: [] } });
+    expect(() => parseBackup(partial)).toThrow();
+  });
+});

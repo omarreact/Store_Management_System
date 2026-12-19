@@ -19,6 +19,11 @@ async function queue(action: string, _payload?: unknown) {
   }
 }
 
+/** For writes outside the service (settings, message log): tell the auto-backup something changed. */
+export async function markDirty(action: string) {
+  await queue(action);
+}
+
 /** Quantities (kg/litre) can be fractional: avoid 0.30000000000000004 style drift. */
 const round3 = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000;
 const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
@@ -562,7 +567,8 @@ export async function reconcileStock(): Promise<number> {
           productId: p.id,
           quantity: round3(stock - sum),
           unitCost: p.purchasePrice || 0,
-          receivedAt: list[0]?.receivedAt ?? p.createdAt ?? now(),
+          // Extra stock appeared after the existing batches (old editor added stock without a batch): sell it last.
+          receivedAt: list.length ? now() : p.createdAt ?? now(),
           note: 'Reconciled',
         });
       } else {
