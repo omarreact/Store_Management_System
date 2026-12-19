@@ -1,12 +1,33 @@
 DirectoryIndex index.html
 Options -Indexes
 AddType application/manifest+json .webmanifest
+ErrorDocument 404 /404.html
+
+# Everything below is wrapped in <IfModule>: if the host lacks a module the rule is skipped
+# instead of turning the whole site into a 500 error.
 
 <IfModule mod_headers.c>
-  <FilesMatch "\.(js|css|svg|woff2?)$">
+  # Hashed build files (Next.js puts a content hash in the name): cache for a year.
+  <FilesMatch "\.(js|css|woff2?)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  # Pages, the service worker and the manifest must always be re-checked, or users keep seeing an old app.
+  <FilesMatch "\.(html|txt|webmanifest)$">
+    Header set Cache-Control "no-cache"
   </FilesMatch>
   <Files "sw.js">
     Header set Cache-Control "no-cache"
   </Files>
+
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=()"
 </IfModule>
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript text/javascript application/json application/manifest+json image/svg+xml
+</IfModule>
+
+# HTTPS is intentionally NOT forced here: behind Cloudflare "Flexible" SSL an origin redirect causes an endless
+# redirect loop. Turn on "Always Use HTTPS" in Cloudflare (SSL/TLS > Edge Certificates) instead.

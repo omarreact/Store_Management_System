@@ -2,8 +2,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Activity, Boxes, Home, Menu, Moon, ShoppingBag, ShoppingCart, Sun, Users, BarChart3, Settings, ChevronRight, X, Wifi, WifiOff } from 'lucide-react';
+import { Activity, Boxes, Home, Menu, Moon, ShoppingBag, ShoppingCart, Sun, Users, BarChart3, Settings, ChevronRight, X, Wifi, WifiOff, Cloud } from 'lucide-react';
 import { useAppStore } from '@/stores/app-store';
+import { getLastSyncedAt } from '@/lib/sheets';
 import { Dashboard } from '@/components/modules/dashboard';
 import { Products } from '@/components/modules/products';
 import { POS } from '@/components/modules/pos';
@@ -28,6 +29,9 @@ const nav = [
 export function StoreApp({ page }: { page: Page }) {
   const pathname = usePathname();
   const online = useAppStore((s) => s.online);
+  const sync = useAppStore((s) => s.sync);
+  const updateReady = useAppStore((s) => s.updateReady);
+  const dbError = useAppStore((s) => s.dbError);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dark, setDark] = useState(false);
 
@@ -109,11 +113,32 @@ export function StoreApp({ page }: { page: Page }) {
                   </>
                 )}
               </div>
+              {sync.status !== 'idle' && sync.status !== 'not-configured' && (
+                <Link href="/settings" className="status" title={sync.error ?? ''}>
+                  <Cloud size={14} />
+                  {sync.status === 'syncing' && 'ব্যাকআপ চলছে…'}
+                  {sync.status === 'ok' && (sync.lastSyncedAt ?? getLastSyncedAt() ? 'ব্যাকআপ আপ-টু-ডেট' : 'ব্যাকআপ প্রস্তুত')}
+                  {sync.status === 'error' && 'ব্যাকআপ ব্যর্থ'}
+                  {sync.status === 'offline' && 'ব্যাকআপ অপেক্ষায়'}
+                  {sync.status === 'needs-login' && 'Google-এ আবার সংযোগ দিন'}
+                </Link>
+              )}
               <button className="btn secondary small" onClick={toggleDark} aria-label="Toggle dark mode">
                 {dark ? <Sun size={16} /> : <Moon size={16} />}
               </button>
             </div>
           </header>
+          {updateReady && (
+            <div className="banner" role="status">
+              অ্যাপের নতুন সংস্করণ প্রস্তুত।
+              <button className="btn small" onClick={() => window.location.reload()}>এখনই নতুন করুন</button>
+            </div>
+          )}
+          {dbError && (
+            <div className="banner error" role="alert">
+              ব্রাউজারের স্টোরেজ চালু করা যায়নি, তাই তথ্য সংরক্ষিত হবে না। প্রাইভেট/ইনকগনিটো মোড বন্ধ করে বা অন্য ব্রাউজারে খুলুন। ({dbError})
+            </div>
+          )}
           {page === 'dashboard' ? (
             <Dashboard />
           ) : page === 'products' ? (

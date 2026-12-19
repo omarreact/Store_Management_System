@@ -5,7 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { AlertTriangle, Banknote, BarChart3, FileText, ShoppingBag } from 'lucide-react';
 import { db } from '@/db/database';
 import { returnSale } from '@/lib/store-service';
-import { taka as money } from '@/lib/money';
+import { localDay, taka as money } from '@/lib/money';
 import { Card, Empty, Button, PageTitle } from '@/components/ui';
 import { cash, pageInfo, partyBalance, Stat } from './shared';
 
@@ -20,8 +20,8 @@ export function Reports() {
   const [msg, setMsg] = useState('');
 
   const low = products.filter((p) => p.stockQty <= p.minStockLevel);
-  const today = new Date().toISOString().slice(0, 10);
-  const todays = sales.filter((s) => s.createdAt.slice(0, 10) === today);
+  const today = localDay(new Date()); // local day, not UTC (UTC is a day behind for 6 hours in Bangladesh)
+  const todays = sales.filter((s) => localDay(s.createdAt) === today);
   const todayCash = todays.reduce((n, s) => n + s.paid, 0);
   const todayDue = todays.reduce((n, s) => n + s.due, 0);
   const rev = sales.reduce((n, s) => n + s.total, 0);

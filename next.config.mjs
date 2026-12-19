@@ -5,6 +5,8 @@ const pagesBasePath = "/Store_Management_System";
 
 const nextConfig = {
   reactStrictMode: true,
+  // Lets the browser code (service worker registration) know the sub-path on GitHub Pages; empty on a domain root.
+  env: { NEXT_PUBLIC_BASE_PATH: isGitHubPages ? pagesBasePath : "" },
   ...(isGitHubPages
     ? {
         output: "export",

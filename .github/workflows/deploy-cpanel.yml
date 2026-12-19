@@ -15,6 +15,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -25,6 +26,7 @@ jobs:
 
       - run: npm ci
       - run: npm run typecheck
+      - run: TZ=Asia/Dhaka npm test
 
       # Static export for a domain root (see next.config.mjs). Output goes to ./out
       - run: npm run build
@@ -32,7 +34,7 @@ jobs:
           STATIC_EXPORT: "true"
 
       - name: Check build output
-        run: test -f out/index.html && test -f out/.htaccess
+        run: test -f out/index.html && test -f out/.htaccess && test -f out/sw.js && test -f out/404.html
 
       # The FTP account's home folder must be the site's document root
       # (public_html). Credentials come from repository secrets.
@@ -45,3 +47,16 @@ jobs:
           protocol: ftps
           local-dir: ./out/
           server-dir: /
+
+      # Optional smoke test. Create a repository VARIABLE named SITE_URL (e.g. https://store.pincodeit.com)
+      # to have every deploy confirm that the live site answers and serves the service worker.
+      - name: Smoke test live site
+        if: ${{ vars.SITE_URL != '' }}
+        run: |
+          for i in 1 2 3 4 5; do
+            if curl -fsS --max-time 20 "${{ vars.SITE_URL }}/" -o /dev/null && curl -fsS --max-time 20 "${{ vars.SITE_URL }}/sw.js" | grep -q mudi-shell; then
+              echo "live site OK"; exit 0
+            fi
+            echo "attempt $i failed, retrying in 15s"; sleep 15
+          done
+          echo "::error::Live site did not respond correctly after deploy"; exit 1
