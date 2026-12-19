@@ -58,6 +58,19 @@ describe('product csv', () => {
   });
 });
 
+describe('csv injection', () => {
+  it('neutralises formula-looking text on export and restores it on import', async () => {
+    await saveProduct({ name: '=HYPERLINK("http://x","y")', barcode: '', category: '@cmd', unit: 'kg', purchasePrice: 1, sellPrice: 2, stockQty: 1, minStockLevel: 1 });
+    const csv = productsToCsv(await db.products.toArray());
+    const body = csv.split('\r\n')[1];
+    expect(body.startsWith('"\'=HYPERLINK')).toBe(true);
+    expect(body).toContain(",'@cmd,");
+    const { rows } = parseProductsCsv(csv);
+    expect(rows[0].product.name).toBe('=HYPERLINK("http://x","y")');
+    expect(rows[0].product.category).toBe('@cmd');
+  });
+});
+
 describe('bulk import', () => {
   it('adds new products with opening stock, updates existing ones by barcode or name without touching stock', async () => {
     const pid = await saveProduct({ name: 'Rice', barcode: 'B1', category: 'x', unit: 'kg', purchasePrice: 1, sellPrice: 2, stockQty: 10, minStockLevel: 1 });

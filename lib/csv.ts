@@ -35,8 +35,12 @@ export function parseCsv(input: string): string[][] {
   return rows;
 }
 
+/** Spreadsheet apps run cells that start with these as formulas (CSV injection). */
+const FORMULA_START = /^[=+\-@\t\r]/;
 const esc = (v: unknown) => {
-  const s = String(v ?? '');
+  let s = String(v ?? '');
+  // Text only: numbers (e.g. a negative value) are written as they are.
+  if (typeof v === 'string' && FORMULA_START.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
@@ -105,7 +109,8 @@ export function parseProductsCsv(text: string): { rows: { line: number; product:
   const problems: CsvProblem[] = [];
   table.slice(1).forEach((cells, i) => {
     const line = i + 2;
-    const get = (c: Column) => (index[c] >= 0 ? (cells[index[c]] ?? '').trim() : '');
+    // Undo the apostrophe that productsToCsv adds in front of formula-looking text, so export -> import is lossless.
+    const get = (c: Column) => (index[c] >= 0 ? (cells[index[c]] ?? '').trim().replace(/^'(?=[=+\-@\t\r])/, '') : '');
     const num = (c: Column) => toNumber(get(c));
     const unitRaw = get('unit');
     const unit = unitRaw ? unitDict[n(unitRaw)] : 'pcs';
