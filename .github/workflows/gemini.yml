@@ -30,6 +30,7 @@ jobs:
       pull-requests: read
     outputs:
       base: ${{ steps.diff.outputs.base }}
+      sha: ${{ steps.diff.outputs.sha }}
       changed: ${{ steps.diff.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
@@ -76,13 +77,11 @@ jobs:
             Task (written by a repository owner or collaborator in a GitHub comment):
             ${{ env.TASK }}
 
-      - name: Check
-        run: npx tsc --noEmit && TZ=Asia/Dhaka npx vitest run
-
       - name: Collect the change
         id: diff
         run: |
           echo "base=$(git rev-parse --abbrev-ref HEAD)" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           # Untracked files count too; Gemini's own settings, Google credentials and workflows never do.
           git add -A -- . ':!.gemini' ':!gha-creds-*.json' ':!.github'
           git diff --cached --binary > change.patch
@@ -94,6 +93,10 @@ jobs:
           name: change
           path: change.patch
           retention-days: 3
+
+      # Runs after the patch is saved and uploaded, so code run by the tests cannot change what gets published.
+      - name: Check
+        run: npx tsc --noEmit && TZ=Asia/Dhaka npx vitest run
 
   publish:
     needs: work
@@ -119,7 +122,8 @@ jobs:
       - uses: actions/checkout@v4
         if: needs.work.result == 'success' && needs.work.outputs.changed == 'true'
         with:
-          ref: ${{ needs.work.outputs.base }}
+          # The exact commit the patch was made and checked against, even if the branch moved since.
+          ref: ${{ needs.work.outputs.sha }}
 
       - uses: actions/download-artifact@v4
         if: needs.work.result == 'success' && needs.work.outputs.changed == 'true'
