@@ -7,7 +7,7 @@ and answers with a commit or a pull request. All of them follow `AGENTS.md`.
 |---|---|---|---|
 | Codex | `@codex <task>` in a PR or issue comment | Fixing review findings on a PR, small features, bug fixes | Codex connected to the repo (it is: it reviews PRs already) |
 | Cursor | `@cursor <task>` at the start of a PR or issue comment | Larger changes across many files; opens its own PR | Cursor GitHub integration (Bugbot is installed) and cloud agents turned on in Cursor |
-| Gemini | `@gemini-cli <task>` in a PR or issue comment | Tests, docs, small refactors (free Google AI Studio quota) | `GEMINI_API_KEY` repo secret, workflow `.github/workflows/gemini.yml` |
+| Gemini | A PR or issue comment that starts with `@gemini-cli <task>` (owner only) | Tests, docs, small refactors (free Google AI Studio quota) | `GEMINI_API_KEY` repo secret, workflow `.github/workflows/gemini.yml` |
 | Claude | chat | Splitting work into tasks, choosing the agent, checking the result, decisions | — |
 
 ## The loop

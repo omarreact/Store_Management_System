@@ -19,9 +19,10 @@ concurrency:
 
 jobs:
   work:
-    # Only the repository owner can start it. (MEMBER/COLLABORATOR do not imply write access.)
+    # Only the repository owner can start it (MEMBER/COLLABORATOR do not imply write access), and only
+    # with a comment that STARTS with @gemini-cli: a quote-reply of someone else's text starts with '>'.
     if: >-
-      contains(github.event.comment.body, '@gemini-cli') &&
+      startsWith(github.event.comment.body, '@gemini-cli') &&
       github.event.comment.author_association == 'OWNER'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -60,10 +61,17 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
 
+      - name: Take the task from the owner's own lines only
+        env:
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          # Drop quoted lines ('> ...'), which may be text written by someone else.
+          TASK=$(printf '%s\n' "$BODY" | grep -v '^[[:space:]]*>' || true)
+          D="EOF_$(openssl rand -hex 8)"
+          { echo "TASK<<$D"; printf '%s\n' "$TASK"; echo "$D"; } >> "$GITHUB_ENV"
+
       - name: Run Gemini
         uses: google-github-actions/run-gemini-cli@v0
-        env:
-          TASK: ${{ github.event.comment.body }}
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           # File tools only: no shell, so nothing Gemini writes can run while the API key is in the process.
