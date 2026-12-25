@@ -1,7 +1,7 @@
 import { db } from '@/db/database';
 import { getSettings } from '@/lib/store-service';
 import { backupSpreadsheet, getGoogleAccessToken } from '@/lib/google-sheets';
-const TABLES=['products','sales','purchases','parties','ledger','stockMovements','messageLogs'] as const;
+const TABLES=['products','sales','purchases','parties','ledger','stockMovements','stockBatches','messageLogs'] as const;
 export async function syncBackup(){
  if(!navigator.onLine) throw new Error('ইন্টারনেট সংযোগ নেই');const settings=await getSettings();const token=getGoogleAccessToken();if(token&&settings.spreadsheetId){await backupSpreadsheet(token,settings.spreadsheetId);await db.syncQueue.clear();return {sent:true,via:'google-sheets'}}if(!settings.sheetsEndpoint)throw new Error('Google অ্যাকাউন্ট সংযোগ করে Spreadsheet বাছুন, অথবা Apps Script URL যোগ করুন');
  const payload:Record<string,unknown[]>={};for(const table of TABLES)payload[table]=await (db[table] as unknown as {toArray:()=>Promise<unknown[]>}).toArray();
