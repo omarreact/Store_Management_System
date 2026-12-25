@@ -81,7 +81,7 @@ export function DriveBackupPanel() {
             .finally(() => setBusy(false));
         }}><RotateCcw size={16}/>নির্বাচিত backup restore</Button>
       </>}
-      <p className="muted" style={{fontSize:12,margin:0}}><ShieldCheck size={14} style={{display:'inline',verticalAlign:'middle',marginRight:5}}/>AES-256-GCM encryption · PBKDF2-SHA256 key derivation · প্রতিদিন সর্বোচ্চ একটি স্বয়ংক্রিয় backup (অ্যাপ খোলা ও সংযুক্ত থাকলে)।</p>
+      <p className="muted" style={{fontSize:12,margin:0}}><ShieldCheck size={14} style={{display:'inline',verticalAlign:'middle',marginRight:5}}/>AES-256-GCM encryption · PBKDF2-SHA256 key derivation · প্রতিদিন সর্বোচ্চ একটি স্বয়ংক্রিয় backup (এই Settings backup panel খোলা ও সংযুক্ত থাকলে)।</p>
     </div>
   </Card>;
 }
