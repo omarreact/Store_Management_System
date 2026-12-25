@@ -22,7 +22,7 @@ export async function connectGoogle(clientId:string){
   return new Promise<string>((resolve,reject)=>{
     const client=window.google?.accounts?.oauth2?.initTokenClient({
       client_id:clientId.trim(),
-      scope:'openid email https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly',
+      scope:'openid email https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/drive.file',
       callback:response=>{
         if(response.error||!response.access_token){reject(new Error(response.error_description||response.error||'Google account সংযোগ ব্যর্থ'));return}
         accessToken=response.access_token;expiresAt=Date.now()+(response.expires_in??3500)*1000;resolve(accessToken)
