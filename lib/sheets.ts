@@ -1,12 +1,70 @@
 import { db } from '@/db/database';
 import { getSettings } from '@/lib/store-service';
 import { backupSpreadsheet, getGoogleAccessToken } from '@/lib/google-sheets';
-const TABLES=['products','sales','purchases','parties','ledger','stockMovements','messageLogs'] as const;
-export async function syncBackup(){
- if(!navigator.onLine) throw new Error('ইন্টারনেট সংযোগ নেই');const settings=await getSettings();const token=getGoogleAccessToken();if(token&&settings.spreadsheetId){await backupSpreadsheet(token,settings.spreadsheetId);await db.syncQueue.clear();return {sent:true,via:'google-sheets'}}if(!settings.sheetsEndpoint)throw new Error('Google অ্যাকাউন্ট সংযোগ করে Spreadsheet বাছুন, অথবা Apps Script URL যোগ করুন');
- const payload:Record<string,unknown[]>={};for(const table of TABLES)payload[table]=await (db[table] as unknown as {toArray:()=>Promise<unknown[]>}).toArray();
- await fetch(settings.sheetsEndpoint,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action:'backup',data:payload})});await db.syncQueue.clear();return {sent:true};
+import { BACKUP_TABLES } from '@/lib/backup';
+
+// Backup file helpers live in lib/backup.ts; re-exported here so existing imports keep working.
+export { exportBackup, importBackup } from '@/lib/backup';
+
+const LAST_SYNC_KEY = 'mudi-last-sync';
+
+export function getLastSyncedAt(): string | undefined {
+  try {
+    return window.localStorage.getItem(LAST_SYNC_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
-export async function flushSyncQueue(){if(!navigator.onLine)return;const jobs=await db.syncQueue.orderBy('createdAt').toArray();if(jobs.length)await syncBackup();}
-export async function exportBackup(){const data:Record<string,unknown[]>={};for(const table of [...TABLES,'settings'] as const)data[table]=await (db[table] as unknown as {toArray:()=>Promise<unknown[]>}).toArray();return new Blob([JSON.stringify({schemaVersion:1,exportedAt:new Date().toISOString(),data},null,2)],{type:'application/json'});}
-export async function importBackup(file:File){const parsed=JSON.parse(await file.text());if(parsed.schemaVersion!==1||!parsed.data)throw new Error('ব্যাকআপ ফাইলটি সঠিক নয়');await db.transaction('rw', [...TABLES.map(t=>db[t]),db.settings] as never, async()=>{for(const table of TABLES){const rows=parsed.data[table];if(Array.isArray(rows)){await (db[table] as unknown as {clear:()=>Promise<void>;bulkPut:(rows:unknown[])=>Promise<unknown>}).clear();await (db[table] as unknown as {bulkPut:(rows:unknown[])=>Promise<unknown>}).bulkPut(rows);}}if(Array.isArray(parsed.data.settings)){await db.settings.clear();await db.settings.bulkPut(parsed.data.settings);}});}
+
+let inflight: Promise<{ sent: true; via: string }> | null = null;
+
+/**
+ * Upload a full snapshot (Google Sheets, or the optional Apps Script URL).
+ * - Only one upload runs at a time; callers share the same promise.
+ * - Queue rows are removed only if they are older than the moment this upload READ the data, so a
+ *   sale made while the upload is running is kept and sent by the next run (it used to be wiped by clear()).
+ */
+export function syncBackup() {
+  if (!inflight) inflight = run().finally(() => (inflight = null));
+  return inflight;
+}
+
+async function run() {
+  if (!navigator.onLine) throw new Error('ইন্টারনেট সংযোগ নেই');
+  const startedAt = new Date().toISOString();
+  const settings = await getSettings();
+  const token = getGoogleAccessToken();
+  let via: string;
+
+  if (token && settings.spreadsheetId) {
+    await backupSpreadsheet(token, settings.spreadsheetId);
+    via = 'google-sheets';
+  } else if (settings.sheetsEndpoint) {
+    const payload: Record<string, unknown[]> = {};
+    for (const name of BACKUP_TABLES) payload[name] = await (db[name] as unknown as { toArray: () => Promise<unknown[]> }).toArray();
+    // Apps Script endpoints do not send CORS headers, hence no-cors: the request goes out, the answer is opaque.
+    await fetch(settings.sheetsEndpoint, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: JSON.stringify({ action: 'backup', data: payload }),
+    });
+    via = 'apps-script';
+  } else {
+    throw new Error('Google অ্যাকাউন্ট সংযোগ করে Spreadsheet বাছুন, অথবা Apps Script URL যোগ করুন');
+  }
+
+  await db.syncQueue.where('createdAt').belowOrEqual(startedAt).delete();
+  try {
+    window.localStorage.setItem(LAST_SYNC_KEY, new Date().toISOString());
+  } catch {
+    /* storage unavailable: status line just shows no time */
+  }
+  return { sent: true as const, via };
+}
+
+/** Kept for existing callers: upload only when something changed. */
+export async function flushSyncQueue() {
+  if (!navigator.onLine) return;
+  if ((await db.syncQueue.count()) > 0) await syncBackup();
+}

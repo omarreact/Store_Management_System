@@ -118,12 +118,24 @@ export interface ShopSettings {
   sheetsEndpoint?: string;
   googleClientId?: string;
   spreadsheetId?: string;
+  /** Upload a cloud copy automatically after changes (needs a selected spreadsheet). */
+  autoBackup?: boolean;
 }
 
 export interface SyncJob {
   id?: number;
   action: string;
   payload: unknown;
+  /** Time of the latest change this job stands for (ISO). */
   createdAt: string;
   attempts: number;
+}
+
+/** Automatic on-device safety snapshot (full JSON backup text). */
+export interface AutoBackup {
+  id?: number;
+  createdAt: string;
+  reason: 'daily' | 'pre-restore' | 'manual';
+  bytes: number;
+  json: string;
 }

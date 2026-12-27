@@ -1,9 +1,12 @@
 'use client';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertTriangle, ArrowUpFromLine, Banknote, BarChart3, Boxes, ChevronRight, Users, Plus } from 'lucide-react';
+import { AlertTriangle, ArrowUpFromLine, Copy, Hourglass, Banknote, BarChart3, Boxes, ChevronRight, Users, Plus } from 'lucide-react';
 import { db } from '@/db/database';
-import { taka as money } from '@/lib/money';
+import { localDay, taka as money } from '@/lib/money';
+import { expiringSoon, restockSuggestions, restockText } from '@/lib/insights';
+import { getSettings } from '@/lib/store-service';
 import { Card, Empty, PageTitle } from '@/components/ui';
 import { cash, pageInfo, Stat, greeting } from './shared';
 
@@ -14,14 +17,24 @@ export function Dashboard() {
   const ledger = useLiveQuery(() => db.ledger.toArray(), []) ?? [];
 
   // Derived stats recompute on every render when live data changes
-  const today = new Date().toISOString().slice(0, 10);
-  const todaySales = sales.filter((s) => s.createdAt.slice(0, 10) === today);
+  // Local calendar day: the UTC date is wrong for six hours every day in Bangladesh (UTC+6).
+  const today = localDay(new Date());
+  const todaySales = sales.filter((s) => localDay(s.createdAt) === today);
   const revenue = todaySales.reduce((n, s) => n + s.total, 0);
   const todayDue = todaySales.reduce((n, s) => n + (s.due || 0), 0);
   const due = ledger
     .filter((e) => e.direction === 'receivable')
     .reduce((n, e) => n + (['sale_due', 'opening_balance', 'adjustment'].includes(e.kind) ? e.amount : -e.amount), 0);
   const low = products.filter((p) => p.stockQty <= p.minStockLevel);
+  const restock = restockSuggestions(products, sales);
+  const expiring = expiringSoon(products);
+  const [copied, setCopied] = useState(false);
+  async function copyList() {
+    const shop = (await getSettings()).shopName;
+    await navigator.clipboard?.writeText(restockText(shop, restock)).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
+  }
   const latest = [...sales].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
 
   return (
@@ -79,27 +92,53 @@ export function Dashboard() {
         </Card>
         <Card>
           <div className="section-head">
-            <h2>স্টক সতর্কতা</h2>
-            <Link href="/products">পণ্য দেখুন</Link>
+            <h2>কেনার তালিকা</h2>
+            {restock.length > 0 ? (
+              <button className="btn secondary small" onClick={() => void copyList()}>
+                <Copy size={14} /> {copied ? 'কপি হয়েছে' : 'তালিকা কপি'}
+              </button>
+            ) : (
+              <Link href="/products">পণ্য দেখুন</Link>
+            )}
           </div>
-          {low.length ? (
-            low.slice(0, 6).map((p) => (
+          {restock.length ? (
+            restock.slice(0, 6).map(({ product: p, suggestQty, daysLeft }) => (
               <div className="alert-row" key={p.id}>
                 <div>
                   <b>{p.name}</b>
                   <div className="muted" style={{ fontSize: 12 }}>
-                    সর্বনিম্ন স্টক {cash(p.minStockLevel)} {p.unit}
+                    স্টক {cash(p.stockQty)} {p.unit}
+                    {daysLeft !== null && p.stockQty > 0 ? ` · আর ~${cash(Math.max(1, Math.round(daysLeft)))} দিন চলবে` : ''}
                   </div>
                 </div>
-                <span className="badge warn">
-                  {cash(p.stockQty)} {p.unit}
-                </span>
+                <span className="badge warn">কিনুন {cash(suggestQty)} {p.unit}</span>
               </div>
             ))
           ) : (
             <Empty text="কম স্টকের পণ্য নেই — সব ঠিক আছে।" />
           )}
+          {restock.length > 6 && <p className="muted" style={{ fontSize: 12, margin: '10px 0 0' }}>আরও {cash(restock.length - 6)}টি পণ্য — "তালিকা কপি" চাপলে সব পাবেন।</p>}
         </Card>
+        {expiring.length > 0 && (
+          <Card>
+            <div className="section-head">
+              <h2>
+                <Hourglass size={17} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6 }} />
+                মেয়াদ শেষ হচ্ছে
+              </h2>
+              <Link href="/products">পণ্য দেখুন</Link>
+            </div>
+            {expiring.slice(0, 6).map(({ product: p, daysLeft }) => (
+              <div className="alert-row" key={p.id}>
+                <div>
+                  <b>{p.name}</b>
+                  <div className="muted" style={{ fontSize: 12 }}>মেয়াদ {p.expiryDate} · স্টক {cash(p.stockQty)} {p.unit}</div>
+                </div>
+                <span className={`badge ${daysLeft < 0 ? 'bad' : 'warn'}`}>{daysLeft < 0 ? 'মেয়াদোত্তীর্ণ' : daysLeft === 0 ? 'আজ শেষ' : `${cash(daysLeft)} দিন`}</span>
+              </div>
+            ))}
+          </Card>
+        )}
       </div>
     </>
   );

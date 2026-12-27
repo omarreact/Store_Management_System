@@ -1,0 +1,97 @@
+import { db } from '@/db/database';
+import { ensureDailyAutoBackup } from '@/lib/backup';
+import { silentGoogleReconnect, getGoogleAccessToken } from '@/lib/google-sheets';
+import { getLastSyncedAt, syncBackup } from '@/lib/sheets';
+import { getSettings, reconcileStock } from '@/lib/store-service';
+import { useAppStore } from '@/stores/app-store';
+
+const TICK_MS = 60_000; // how often we look for unsent changes
+const MIN_GAP_MS = 2 * 60_000; // never upload more often than this
+const MAX_BACKOFF_MS = 15 * 60_000;
+
+let failures = 0;
+let nextTryAt = 0;
+let lastUploadAt = 0;
+let busy = false;
+
+const setSync = (s: Parameters<ReturnType<typeof useAppStore.getState>['setSync']>[0]) => useAppStore.getState().setSync(s);
+
+/**
+ * One automatic cloud-backup attempt. Safe to call as often as you like: it does nothing unless
+ * something changed, the shop is online and a backup target is configured, and after a failure it
+ * waits (30s, 1m, 2m ... max 15m) instead of hammering Google.
+ */
+export async function tryCloudBackup(force = false) {
+  if (busy) return;
+  busy = true;
+  try {
+    if (!navigator.onLine) return setSync({ status: 'offline' });
+    const settings = await getSettings();
+    if (!settings.spreadsheetId && !settings.sheetsEndpoint) return setSync({ status: 'not-configured' });
+    if (settings.autoBackup === false && !force) return;
+    const pending = (await db.syncQueue.count()) > 0;
+    if (!pending && !force) return setSync({ status: 'ok', lastSyncedAt: getLastSyncedAt() });
+    const now = Date.now();
+    if (!force && (now < nextTryAt || now - lastUploadAt < MIN_GAP_MS)) return;
+
+    if (settings.spreadsheetId && !getGoogleAccessToken()) {
+      const token = await silentGoogleReconnect(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || settings.googleClientId || '');
+      if (!token) return setSync({ status: 'needs-login' });
+    }
+
+    setSync({ status: 'syncing', error: undefined });
+    await syncBackup();
+    failures = 0;
+    nextTryAt = 0;
+    lastUploadAt = Date.now();
+    setSync({ status: 'ok', lastSyncedAt: getLastSyncedAt(), error: undefined });
+  } catch (e) {
+    failures += 1;
+    nextTryAt = Date.now() + Math.min(MAX_BACKOFF_MS, 30_000 * 2 ** (failures - 1));
+    setSync({ status: 'error', error: e instanceof Error ? e.message : 'ব্যাকআপ ব্যর্থ' });
+  } finally {
+    busy = false;
+  }
+}
+
+/**
+ * Everything that should "just happen" while the shop uses the app:
+ *  - ask the browser to keep the data (prevents silent eviction when the disk is low)
+ *  - repair stock/batch drift
+ *  - one on-device snapshot per day (7 kept)
+ *  - cloud backup after changes, when the network returns, and when the tab is hidden/closed
+ */
+export function startAutomation(): () => void {
+  let stopped = false;
+
+  void (async () => {
+    try {
+      await db.open();
+    } catch (e) {
+      useAppStore.getState().setDbError(e instanceof Error ? e.message : 'Browser storage unavailable');
+      return;
+    }
+    try {
+      await navigator.storage?.persist?.();
+      await reconcileStock();
+      await ensureDailyAutoBackup();
+    } catch (e) {
+      console.error('startup maintenance failed', e);
+    }
+    if (!stopped) void tryCloudBackup();
+  })();
+
+  const timer = setInterval(() => void tryCloudBackup(), TICK_MS);
+  const onOnline = () => void tryCloudBackup();
+  const onHidden = () => {
+    if (document.visibilityState === 'hidden') void tryCloudBackup();
+  };
+  window.addEventListener('online', onOnline);
+  document.addEventListener('visibilitychange', onHidden);
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+    window.removeEventListener('online', onOnline);
+    document.removeEventListener('visibilitychange', onHidden);
+  };
+}

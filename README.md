@@ -9,7 +9,21 @@ An offline-first Bangla grocery / mudi dokan manager built with Next.js App Rout
 - UI: Next.js routes are thin wrappers around reusable sections in components/store-app.tsx and components/modules/.
 - State: Zustand holds the POS cart and online/offline state. Dexie live queries keep rendered lists current.
 - Backup: JSON export/import is local. Google Sheets is optional backup/reporting; it is not the live database. Offline backup work queues and retries on reconnect.
-- PWA: public/manifest.webmanifest and public/sw.js provide an installable app shell. Install from Chrome/Edge after the first online visit. IndexedDB data belongs to that browser profile.
+- PWA: public/manifest.webmanifest and public/sw.js provide an installable app shell. Install from Chrome/Edge after the first online visit. IndexedDB data belongs to that browser profile. Pages are fetched network-first (a deploy reaches users on their next online visit; a banner offers a reload), hashed JS/CSS are cached forever, and every route is pre-cached so the first offline start works.
+
+## What runs automatically
+
+| What | When | Where |
+| --- | --- | --- |
+| Persistent-storage request (browser will not evict the data) | app start | lib/auto.ts |
+| FIFO batch repair (`reconcileStock`) | app start, after every restore/import | lib/store-service.ts |
+| On-device snapshot (last 7 daily kept) | once a day, on first start | lib/backup.ts |
+| Safety snapshot of current data | before every restore (JSON, snapshot or Sheets) | lib/backup.ts |
+| Cloud backup to Google Sheets | ~1 min after a change, when the network returns, when the tab is hidden; backs off 30s to 15 min on failure | lib/auto.ts |
+| Silent Google token renewal (no pop-up) | before a cloud backup when the 1-hour token expired | lib/google-sheets.ts |
+| Restock list + expiry alerts | dashboard, always current | lib/insights.ts |
+
+Bulk product entry: Products > CSV import (Excel-friendly: Bangla/English headers, Bangla digits, comma/semicolon/tab). Existing products are matched by barcode or name and get prices updated but never their stock.
 
 ## Folder structure
 
@@ -17,7 +31,11 @@ An offline-first Bangla grocery / mudi dokan manager built with Next.js App Rout
     components/            Shared UI, providers, and store modules
     db/database.ts         Dexie schema and IndexedDB instance
     lib/store-service.ts   Atomic stock, sale, purchase, due, and adjustment operations
-    lib/sheets.ts          JSON backup and retry queue
+    lib/backup.ts          Backup file format, validation, restore, automatic snapshots
+    lib/sheets.ts          Cloud upload (one at a time, race-free queue)
+    lib/auto.ts            Background automation: storage, repair, snapshots, cloud backup
+    lib/csv.ts, product-import.ts   CSV parsing and bulk product import
+    lib/insights.ts        Restock suggestions and expiry alerts
     lib/google-sheets.ts   Google OAuth, Drive spreadsheet discovery, backup, and restore
     lib/validation.ts      Zod product and party schemas
     stores/app-store.ts    Zustand cart and connection state
@@ -69,3 +87,12 @@ After the first app load, core routes are cached for offline navigation. Product
 | messageLogs | Customer reminder messages copied/launched from the ledger |
 | settings | Shop profile and selected backup spreadsheet |
 | syncQueue | Offline backup work to retry when online |
+
+## Deploying (cPanel)
+
+Pushing to `main` runs typecheck + tests, builds the static export and uploads it over FTPS (`.github/workflows/deploy-cpanel.yml`). Add a repository **variable** `SITE_URL` (e.g. `https://store.pincodeit.com`) to make every deploy end with a smoke test of the live site. `public/.htaccess` adds caching, compression and security headers and is safe on hosts missing those modules. If the domain is on Cloudflare, enable "Always Use HTTPS" there (the `.htaccess` deliberately does not force it, to avoid a redirect loop under Flexible SSL).
+
+## Tests
+
+    npm run check          # typecheck + tests
+    TZ=Asia/Dhaka npm test # the suite is also run in UTC in CI; "today" must be right in both

@@ -1,12 +1,17 @@
 name: Next.js verification
 on:
   push:
+    branches-ignore: [main] # main is verified by the deploy workflows below
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,5 +20,19 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
+      # Tests run in two timezones: the app's "today" logic must be right in Bangladesh (UTC+6) and in UTC.
+      - run: TZ=Asia/Dhaka npm test
+      - run: TZ=UTC npm test
+      # Build exactly what gets deployed to cPanel, and check the files the host needs.
       - run: npm run build
+        env:
+          STATIC_EXPORT: 'true'
+      - name: Check build output
+        run: |
+          test -f out/index.html
+          test -f out/.htaccess
+          test -f out/sw.js
+          test -f out/404.html
+          for r in products pos parties purchases reports settings; do test -f out/$r/index.html; done
+      - name: Security audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=critical

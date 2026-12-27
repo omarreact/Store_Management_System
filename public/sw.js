@@ -1,1 +1,149 @@
-const CACHE='mudi-dokan-shell-v1';const CORE=['/','/products','/pos','/parties','/purchases','/reports','/settings','/manifest.webmanifest'];self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)));self.skipWaiting()});self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim()});self.addEventListener('fetch',event=>{const request=event.request;if(request.method!=='GET'||new URL(request.url).origin!==self.location.origin)return;event.respondWith(caches.match(request).then(cached=>cached||fetch(request).then(response=>{if(response.ok){const copy=response.clone();caches.open(CACHE).then(cache=>cache.put(request,copy))}return response}).catch(()=>caches.match('/')))}));
+/*
+ * Dokan Hisab service worker.
+ *
+ * Why this is not "cache everything, forever":
+ *  - Pages (HTML) are NETWORK-FIRST. A cache-first page keeps pointing at JS files that a new deploy
+ *    has deleted, which leaves shops with a blank/broken app until they clear browser data.
+ *  - /_next/static/* files have a content hash in their name, so they are CACHE-FIRST and never go stale.
+ *  - Everything else is network-first with the cache as the offline fallback.
+ *  - On install every route and the JS/CSS it needs are downloaded, so the first offline start works.
+ *
+ * Bump VERSION only if this file's own caching rules change; normal deploys need no bump.
+ */
+const VERSION = 'v2';
+const SHELL = `mudi-shell-${VERSION}`;
+const ASSETS = `mudi-assets-${VERSION}`;
+const NAV_TIMEOUT_MS = 4000;
+
+// Works on a domain root ("/") and on a sub-path (GitHub Pages: "/Store_Management_System/").
+const BASE = new URL(self.registration.scope).pathname;
+const BASE_NO_SLASH = BASE.replace(/\/$/, '');
+const ROUTES = ['', 'products/', 'pos/', 'parties/', 'purchases/', 'reports/', 'settings/'].map((r) => BASE + r);
+const STATIC_RE = /\/_next\/static\/[^"'\s\\)<>]+/g;
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(precache().then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      const keep = new Set([SHELL, ASSETS]);
+      for (const key of await caches.keys()) if (!keep.has(key)) await caches.delete(key);
+      await self.clients.claim();
+    })()
+  );
+});
+
+async function precache() {
+  const shell = await caches.open(SHELL);
+  const assets = await caches.open(ASSETS);
+  const found = new Set();
+  await Promise.all(
+    ROUTES.map(async (url) => {
+      try {
+        const res = await fetch(url, { cache: 'reload' });
+        // Never store a redirected answer: browsers refuse to use it for a navigation.
+        if (!res.ok || res.redirected) return;
+        const html = await res.clone().text();
+        for (const m of html.matchAll(STATIC_RE)) found.add(BASE_NO_SLASH + m[0]);
+        await shell.put(url, res);
+      } catch {
+        /* offline while installing: the page is cached the first time it is visited */
+      }
+    })
+  );
+  await Promise.all(
+    [...found].map(async (url) => {
+      try {
+        const res = await fetch(url);
+        if (res.ok) await assets.put(url, res);
+      } catch {
+        /* cached at runtime instead */
+      }
+    })
+  );
+}
+
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
+}
+
+/** Find a cached page for a URL, tolerant of a trailing slash and of query strings. */
+async function matchPage(cache, url) {
+  const u = new URL(url);
+  const withSlash = u.origin + (u.pathname.endsWith('/') ? u.pathname : u.pathname + '/');
+  const withoutSlash = withSlash.length > 1 ? withSlash.replace(/\/$/, '') : withSlash;
+  return (
+    (await cache.match(url, { ignoreSearch: true })) ||
+    (await cache.match(withSlash, { ignoreSearch: true })) ||
+    (await cache.match(withoutSlash, { ignoreSearch: true }))
+  );
+}
+
+async function navigate(request) {
+  const cache = await caches.open(SHELL);
+  const cached = await matchPage(cache, request.url);
+  try {
+    // With a cached copy we wait only briefly for the network, so a bad connection never blocks the shop.
+    const network = fetch(request);
+    const res = cached ? await withTimeout(network, NAV_TIMEOUT_MS) : await network;
+    if (res.ok && !res.redirected) cache.put(request, res.clone()).catch(() => {});
+    return res;
+  } catch {
+    return cached || (await cache.match(BASE)) || Response.error();
+  }
+}
+
+async function cacheFirst(request, cacheName) {
+  const cache = await caches.open(cacheName);
+  const hit = await cache.match(request);
+  if (hit) return hit;
+  const res = await fetch(request);
+  if (res.ok) cache.put(request, res.clone()).catch(() => {});
+  return res;
+}
+
+async function networkFirst(request) {
+  const cache = await caches.open(SHELL);
+  try {
+    const res = await fetch(request);
+    // Skip query-string variants (Next's ?_rsc=... payloads) so the cache cannot grow without limit.
+    if (res.ok && !new URL(request.url).search) cache.put(request, res.clone()).catch(() => {});
+    return res;
+  } catch {
+    const hit = await cache.match(request);
+    if (hit) return hit;
+    throw new Error('offline');
+  }
+}
+
+async function staleWhileRevalidate(request, cacheName) {
+  const cache = await caches.open(cacheName);
+  const hit = await cache.match(request);
+  const refresh = fetch(request)
+    .then((res) => {
+      if (res.ok || res.type === 'opaque') cache.put(request, res.clone()).catch(() => {});
+      return res;
+    })
+    .catch(() => undefined);
+  return hit || (await refresh) || Response.error();
+}
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+
+  if (url.origin === self.location.origin) {
+    if (url.pathname.endsWith('/sw.js')) return; // always from the network so updates are noticed
+    if (request.mode === 'navigate') return event.respondWith(navigate(request));
+    if (url.pathname.includes('/_next/static/')) return event.respondWith(cacheFirst(request, ASSETS));
+    return event.respondWith(networkFirst(request));
+  }
+
+  // Bangla web fonts: keep them for offline use.
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    event.respondWith(staleWhileRevalidate(request, ASSETS));
+  }
+});

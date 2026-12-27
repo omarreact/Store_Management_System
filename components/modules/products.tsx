@@ -1,12 +1,15 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Check, Plus, Search, Trash2, X } from 'lucide-react';
+import { Check, Download, FileSpreadsheet, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { db } from '@/db/database';
 import { adjustStock, deleteProduct, saveProduct } from '@/lib/store-service';
 import { productSchema, type ProductInput } from '@/lib/validation';
+import { productsToCsv, productTemplateCsv } from '@/lib/csv';
+import { importProductsCsv } from '@/lib/product-import';
+import { downloadText } from '@/lib/download';
 import type { Product } from '@/types';
 import { Button, Card, Empty, Field, Input, PageTitle } from '@/components/ui';
 import { cash, pageInfo } from './shared';
@@ -19,6 +22,24 @@ export function Products() {
   const [editing, setEditing] = useState<Product>();
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
+  const [problems, setProblems] = useState<string[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  async function importCsv(file?: File) {
+    if (!file) return;
+    setError('');
+    setProblems([]);
+    try {
+      const r = await importProductsCsv(await file.text());
+      setMsg(`CSV থেকে ${cash(r.added)}টি নতুন পণ্য যোগ ও ${cash(r.updated)}টি পণ্য হালনাগাদ হয়েছে` + (r.problems.length ? ` · ${cash(r.problems.length)}টি সারি বাদ গেছে` : ''));
+      setProblems(r.problems.map((p) => `সারি ${p.line}: ${p.message}`));
+    } catch (e) {
+      setMsg('');
+      setError(e instanceof Error ? e.message : 'CSV ইমপোর্ট ব্যর্থ');
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  }
 
   const form = useForm<ProductInput>({
     resolver: zodResolver(productSchema),
@@ -141,7 +162,20 @@ export function Products() {
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="পণ্য বা বারকোড খুঁজুন..." style={{ paddingLeft: 36 }} />
           </div>
           <span className="badge">মোট {cash(items.length)} পণ্য</span>
+          <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => void importCsv(e.target.files?.[0])} />
+          <Button className="secondary small" onClick={() => fileRef.current?.click()}>
+            <Upload size={14} /> CSV ইমপোর্ট
+          </Button>
+          <Button className="secondary small" disabled={!items.length} onClick={() => downloadText('products.csv', productsToCsv(items))}>
+            <Download size={14} /> এক্সপোর্ট
+          </Button>
         </div>
+        {problems.length > 0 && (
+          <div className="toast" role="alert" style={{ background: '#fff3df', color: '#7a4a0c' }}>
+            {problems.slice(0, 8).map((p) => <div key={p}>{p}</div>)}
+            {problems.length > 8 && <div>… আরও {cash(problems.length - 8)}টি</div>}
+          </div>
+        )}
         {visible.length ? (
           <div className="table-wrap">
             <table>
@@ -194,7 +228,8 @@ export function Products() {
                       <button
                         className="btn danger small"
                         onClick={() => {
-                          if (confirm('এই পণ্য মুছে ফেলবেন?')) void deleteProduct(p.id!);
+                          if (confirm('এই পণ্য মুছে ফেলবেন?'))
+                            void deleteProduct(p.id!).catch((e) => setMsg(e instanceof Error ? e.message : 'পণ্য মুছতে ব্যর্থ'));
                         }}
                         aria-label="Delete"
                       >
@@ -207,7 +242,14 @@ export function Products() {
             </table>
           </div>
         ) : (
-          <Empty text="কোনো পণ্য নেই। নতুন পণ্য যোগ করে শুরু করুন।" />
+          <div>
+            <Empty text="কোনো পণ্য নেই। একটি একটি করে যোগ করুন, অথবা Excel/CSV থেকে একসাথে ইমপোর্ট করুন।" />
+            <div style={{ textAlign: 'center', marginTop: 10 }}>
+              <Button className="secondary small" onClick={() => downloadText('products-template.csv', productTemplateCsv())}>
+                <FileSpreadsheet size={14} /> নমুনা CSV ডাউনলোড
+              </Button>
+            </div>
+          </div>
         )}
       </Card>
     </>
