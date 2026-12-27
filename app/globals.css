@@ -24,6 +24,7 @@ a.status{text-decoration:none;color:inherit}
 .receipt-credit{font-size:10px;opacity:.7}
 .theme-dark{--soft:#11312c}
 .theme-dark .nav-link:hover,.theme-dark .nav-link.active,.theme-dark .stat-icon,.theme-dark .section-head a,.theme-dark .product-tile b{color:#3fe3b8}
-.theme-dark .balance-box{color:#3fe3b8}
+.theme-dark .balance-box:not(.payable){color:#3fe3b8}
+.theme-dark .balance-box.payable{background:#3a2c10;color:#f5c46a}
 .mobile-brand{display:none}@media(max-width:680px){.mobile-brand{display:inline-flex}}
 .crumb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:680px){.crumb-root{display:none}}

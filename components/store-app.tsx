@@ -27,6 +27,12 @@ const nav = [
   { id: 'settings', label: 'সেটিংস', href: '/settings', icon: Settings },
 ] as const;
 
+/** Keep the browser / installed-app bar colour in step with the app's own dark-mode switch. */
+function setThemeColor(dark: boolean) {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#0b1716' : '#0a7c74');
+}
+
 export function StoreApp({ page }: { page: Page }) {
   const pathname = usePathname();
   const online = useAppStore((s) => s.online);
@@ -41,6 +47,7 @@ export function StoreApp({ page }: { page: Page }) {
     setDark(isDark);
     if (isDark) document.documentElement.classList.add('theme-dark');
     else document.documentElement.classList.remove('theme-dark');
+    setThemeColor(isDark);
   }, []);
 
   useEffect(() => {
@@ -53,6 +60,7 @@ export function StoreApp({ page }: { page: Page }) {
       localStorage.setItem('mudi-dark', next ? '1' : '0');
       if (next) document.documentElement.classList.add('theme-dark');
       else document.documentElement.classList.remove('theme-dark');
+      setThemeColor(next);
       return next;
     });
   };

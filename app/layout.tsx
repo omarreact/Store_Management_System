@@ -35,10 +35,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#0a7c74' },
-    { media: '(prefers-color-scheme: dark)', color: '#0b1716' },
-  ],
+  // The app has its own dark-mode switch; StoreApp updates this colour when it changes.
+  themeColor: '#0a7c74',
   width: 'device-width',
   initialScale: 1,
 };
