@@ -21,8 +21,8 @@ const SITE = new URL('./', self.location).pathname;
 const SITE_NO_SLASH = SITE.replace(/\/$/, '');
 const BASE = SITE + 'app/';
 const ROUTES = ['', 'products/', 'pos/', 'parties/', 'purchases/', 'reports/', 'settings/'].map((r) => BASE + r);
-// App icons and manifest, kept so the installed app shows its logo offline.
-const BRAND = ['manifest.webmanifest', 'favicon.ico', 'icons/pin-store.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'].map((p) => BASE + p);
+// App icons and manifest live at the site root (not under app/); kept so the installed app shows its logo offline.
+const BRAND = ['manifest.webmanifest', 'favicon.ico', 'icons/pin-store.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'].map((p) => SITE + p);
 const STATIC_RE = /\/_next\/static\/[^"'\s\\)<>]+/g;
 
 self.addEventListener('install', (event) => {
