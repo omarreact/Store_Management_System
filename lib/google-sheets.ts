@@ -17,7 +17,7 @@ const HEADERS:Record<SheetTable,string[]>={products:['id','name','barcode','cate
 let accessToken='';let expiresAt=0;
 export function getGoogleAccessToken(){return Date.now()<expiresAt?accessToken:'';}
 function loadGoogleIdentity(){return new Promise<void>((resolve,reject)=>{if(window.google?.accounts?.oauth2){resolve();return}const existing=document.querySelector<HTMLScriptElement>('script[data-google-identity]');const script=existing??document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;script.defer=true;script.dataset.googleIdentity='1';script.onload=()=>resolve();script.onerror=()=>reject(new Error('Google sign-in library লোড হয়নি'));if(!existing)document.head.appendChild(script)})}
-const SCOPE='openid email https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly';
+const SCOPE='openid email https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/drive.file';
 const KEY_CONNECTED='mudi-google-connected',KEY_HINT='mudi-google-hint';
 const store=()=>{try{return window.localStorage}catch{return undefined}};
 /** Remember (on this device only) that the shop connected Google, so the app can renew the short-lived token silently. */
