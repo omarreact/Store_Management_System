@@ -3,7 +3,7 @@ import { ensureDailyAutoBackup } from '@/lib/backup';
 import { silentGoogleReconnect, getGoogleAccessToken } from '@/lib/google-sheets';
 import { getLastSyncedAt, syncBackup } from '@/lib/sheets';
 import { getSettings, reconcileStock } from '@/lib/store-service';
-import { useAppStore } from '@/stores/app-store';
+import { useAppStore, type SyncState } from '@/stores/app-store';
 
 const TICK_MS = 60_000; // how often we look for unsent changes
 const MIN_GAP_MS = 2 * 60_000; // never upload more often than this
@@ -13,7 +13,9 @@ let failures = 0;
 let nextTryAt = 0;
 let lastUploadAt = 0;
 let busy = false;
-let lastError = '';
+// The outcome of the latest real attempt (error or needs-login). While waiting to retry we keep showing it,
+// so neither an older failure nor an unrelated earlier state can replace what actually happened last.
+let lastOutcome: SyncState | null = null;
 
 const setSync = (s: Parameters<ReturnType<typeof useAppStore.getState>['setSync']>[0]) => useAppStore.getState().setSync(s);
 
@@ -35,26 +37,30 @@ export async function tryCloudBackup(force = false): Promise<'busy' | void> {
     const now = Date.now();
     // Unsent changes are waiting for the next allowed attempt: say so instead of "up to date".
     // During retry backoff keep showing the error (and its reason); otherwise unsent changes just wait for the next slot.
-    if (!force && now < nextTryAt) return setSync({ status: 'error', error: lastError });
+    if (!force && now < nextTryAt) return lastOutcome ? setSync(lastOutcome) : undefined;
     if (!force && now - lastUploadAt < MIN_GAP_MS) return setSync({ status: 'pending', lastSyncedAt: getLastSyncedAt() });
 
     if (settings.spreadsheetId && !getGoogleAccessToken()) {
       const token = await silentGoogleReconnect(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || settings.googleClientId || '');
       // The Apps Script URL needs no Google sign-in: fall back to it instead of stopping.
-      if (!token && !settings.sheetsEndpoint) return setSync({ status: 'needs-login' });
+      if (!token && !settings.sheetsEndpoint) {
+        lastOutcome = { status: 'needs-login' };
+        return setSync(lastOutcome);
+      }
     }
 
     setSync({ status: 'syncing', error: undefined });
     await syncBackup();
     failures = 0;
     nextTryAt = 0;
+    lastOutcome = null;
     lastUploadAt = Date.now();
     setSync({ status: 'ok', lastSyncedAt: getLastSyncedAt(), error: undefined });
   } catch (e) {
     failures += 1;
     nextTryAt = Date.now() + Math.min(MAX_BACKOFF_MS, 30_000 * 2 ** (failures - 1));
-    lastError = e instanceof Error ? e.message : 'ব্যাকআপ ব্যর্থ';
-    setSync({ status: 'error', error: lastError });
+    lastOutcome = { status: 'error', error: e instanceof Error ? e.message : 'ব্যাকআপ ব্যর্থ' };
+    setSync(lastOutcome);
   } finally {
     busy = false;
   }
