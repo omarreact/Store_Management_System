@@ -17,6 +17,28 @@ let busy = false;
 // The outcome of the latest real attempt (error or needs-login). While waiting to retry we keep showing it,
 // so neither an older failure nor an unrelated earlier state can replace what actually happened last.
 let lastOutcome: SyncState | null = null;
+let lastOutcomeAt = 0;
+
+function setOutcome(o: SyncState) {
+  lastOutcome = o;
+  lastOutcomeAt = Date.now();
+  return o;
+}
+
+/**
+ * The remembered failure, or null once it no longer holds: a later successful upload from anywhere
+ * (e.g. the Settings page) or a fresh Google token clears it, together with the retry backoff.
+ */
+function currentProblem(): SyncState | null {
+  if (!lastOutcome) return null;
+  const syncedAt = Date.parse(getLastSyncedAt() ?? '') || 0;
+  const recovered = syncedAt > lastOutcomeAt || (lastOutcome.status === 'needs-login' && !!getGoogleAccessToken());
+  if (!recovered) return lastOutcome;
+  lastOutcome = null;
+  failures = 0;
+  nextTryAt = 0;
+  return null;
+}
 
 const setSync = (s: Parameters<ReturnType<typeof useAppStore.getState>['setSync']>[0]) => useAppStore.getState().setSync(s);
 
@@ -38,16 +60,16 @@ export async function tryCloudBackup(force = false): Promise<'busy' | void> {
     const now = Date.now();
     // Unsent changes are waiting for the next allowed attempt: say so instead of "up to date".
     // During retry backoff keep showing the error (and its reason); otherwise unsent changes just wait for the next slot.
-    if (!force && now < nextTryAt) return lastOutcome ? setSync(lastOutcome) : undefined;
+    const problem = currentProblem();
+    if (!force && now < nextTryAt) return problem ? setSync(problem) : undefined;
     // Inside the minimum gap, a standing problem (needs-login, error) still wins over "waiting".
-    if (!force && now - lastUploadAt < MIN_GAP_MS) return setSync(lastOutcome ?? { status: 'pending', lastSyncedAt: getLastSyncedAt() });
+    if (!force && now - lastUploadAt < MIN_GAP_MS) return setSync(problem ?? { status: 'pending', lastSyncedAt: getLastSyncedAt() });
 
     if (settings.spreadsheetId && !getGoogleAccessToken()) {
       const token = await silentGoogleReconnect(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || settings.googleClientId || '');
       // The Apps Script URL needs no Google sign-in: fall back to it instead of stopping.
       if (!token && !settings.sheetsEndpoint) {
-        lastOutcome = { status: 'needs-login' };
-        return setSync(lastOutcome);
+        return setSync(setOutcome({ status: 'needs-login' }));
       }
     }
 
@@ -61,8 +83,7 @@ export async function tryCloudBackup(force = false): Promise<'busy' | void> {
   } catch (e) {
     failures += 1;
     nextTryAt = Date.now() + Math.min(MAX_BACKOFF_MS, 30_000 * 2 ** (failures - 1));
-    lastOutcome = { status: 'error', error: e instanceof Error ? e.message : 'ব্যাকআপ ব্যর্থ' };
-    setSync(lastOutcome);
+    setSync(setOutcome({ status: 'error', error: e instanceof Error ? e.message : 'ব্যাকআপ ব্যর্থ' }));
   } finally {
     busy = false;
   }
