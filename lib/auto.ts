@@ -19,9 +19,10 @@ let busy = false;
 let lastOutcome: SyncState | null = null;
 let lastOutcomeAt = 0;
 
-function setOutcome(o: SyncState) {
+/** Remember a failure, dated from when its attempt started: an upload that succeeds elsewhere meanwhile counts as newer. */
+function setOutcome(o: SyncState, attemptStartedAt: number) {
   lastOutcome = o;
-  lastOutcomeAt = Date.now();
+  lastOutcomeAt = attemptStartedAt;
   return o;
 }
 
@@ -50,6 +51,7 @@ const setSync = (s: Parameters<ReturnType<typeof useAppStore.getState>['setSync'
 export async function tryCloudBackup(force = false): Promise<'busy' | void> {
   if (busy) return 'busy';
   busy = true;
+  let attemptStartedAt = Date.now();
   try {
     if (!navigator.onLine) return setSync({ status: 'offline' });
     const settings = await getSettings();
@@ -65,11 +67,12 @@ export async function tryCloudBackup(force = false): Promise<'busy' | void> {
     // Inside the minimum gap, a standing problem (needs-login, error) still wins over "waiting".
     if (!force && now - lastUploadAt < MIN_GAP_MS) return setSync(problem ?? { status: 'pending', lastSyncedAt: getLastSyncedAt() });
 
+    attemptStartedAt = Date.now();
     if (settings.spreadsheetId && !getGoogleAccessToken()) {
       const token = await silentGoogleReconnect(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || settings.googleClientId || '');
       // The Apps Script URL needs no Google sign-in: fall back to it instead of stopping.
       if (!token && !settings.sheetsEndpoint) {
-        return setSync(setOutcome({ status: 'needs-login' }));
+        return setSync(setOutcome({ status: 'needs-login' }, attemptStartedAt));
       }
     }
 
@@ -83,7 +86,7 @@ export async function tryCloudBackup(force = false): Promise<'busy' | void> {
   } catch (e) {
     failures += 1;
     nextTryAt = Date.now() + Math.min(MAX_BACKOFF_MS, 30_000 * 2 ** (failures - 1));
-    setSync(setOutcome({ status: 'error', error: e instanceof Error ? e.message : 'ব্যাকআপ ব্যর্থ' }));
+    setSync(setOutcome({ status: 'error', error: e instanceof Error ? e.message : 'ব্যাকআপ ব্যর্থ' }, attemptStartedAt));
   } finally {
     busy = false;
   }

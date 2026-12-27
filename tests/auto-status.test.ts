@@ -1,13 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mocks for everything tryCloudBackup touches, so the status logic can be tested on its own.
-const state = { token: '', pending: 1, lastSync: '2026-12-27T00:00:00.000Z' };
+const state: { token: string; pending: number; lastSync: string; onRenew?: () => Promise<void> } = {
+  token: '',
+  pending: 1,
+  lastSync: '2026-12-27T00:00:00.000Z',
+};
 vi.mock('@/db/database', () => ({ db: { syncQueue: { count: async () => state.pending } } }));
 vi.mock('@/lib/backup', () => ({ ensureDailyAutoBackup: async () => {} }));
 vi.mock('@/lib/folder-backup', () => ({ ensureDailyFolderBackup: async () => {} }));
 vi.mock('@/lib/google-sheets', () => ({
   getGoogleAccessToken: () => state.token,
-  silentGoogleReconnect: async () => '',
+  silentGoogleReconnect: async () => {
+    await state.onRenew?.();
+    return '';
+  },
 }));
 vi.mock('@/lib/sheets', () => ({ getLastSyncedAt: () => state.lastSync, syncBackup: async () => {} }));
 vi.mock('@/lib/store-service', () => ({
@@ -51,6 +58,20 @@ describe('cloud backup status', () => {
     await tryCloudBackup(true); // needs-login again
     expect(useAppStore.getState().sync.status).toBe('needs-login');
     state.lastSync = new Date(Date.now() + 1000).toISOString(); // Settings page uploaded successfully
+    await tryCloudBackup();
+    expect(useAppStore.getState().sync.status).toBe('pending');
+  });
+
+  it('counts a backup that succeeded elsewhere while the failed attempt was still running', async () => {
+    // During the (slow) silent renewal, the Settings page uploads successfully.
+    state.onRenew = async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      state.lastSync = new Date().toISOString();
+      await new Promise((r) => setTimeout(r, 5));
+    };
+    await tryCloudBackup(true);
+    expect(useAppStore.getState().sync.status).toBe('needs-login');
+    state.onRenew = undefined;
     await tryCloudBackup();
     expect(useAppStore.getState().sync.status).toBe('pending');
   });
