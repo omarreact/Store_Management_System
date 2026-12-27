@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { KeyRound, ShoppingCart, Download, ShieldCheck, LogOut } from 'lucide-react';
 import { activateKey, currentStatus, deactivateThisDevice, openBuyPage, recheckIfDue, type LicenseStatus } from '@/lib/license/client';
 import { exportBackup } from '@/lib/backup';
+import { toBn } from '@/lib/license/shared';
 import { downloadBlob } from '@/lib/download';
 import { localDay } from '@/lib/money';
 import { Button, Card, Field, Input } from '@/components/ui';
@@ -117,7 +118,7 @@ export function LicenseGate({ children }: { children: ReactNode }) {
       {status?.kind === 'trial' && (
         <div className="trial-bar">
           <span>
-            ফ্রি ট্রায়াল: আর <b>{status.daysLeft}</b> দিন বাকি
+            ফ্রি ট্রায়াল: আর <b>{toBn(status.daysLeft)}</b> দিন বাকি
           </span>
           <button className="btn small" onClick={openBuyPage}>
             লাইসেন্স কিনুন
@@ -173,7 +174,7 @@ export function LicensePanel() {
       )}
       {status?.kind === 'trial' && (
         <>
-          <p className="muted">ফ্রি ট্রায়াল চলছে — আর {status.daysLeft} দিন। লাইসেন্স কী থাকলে নিচে বসান।</p>
+          <p className="muted">ফ্রি ট্রায়াল চলছে — আর {toBn(status.daysLeft)} দিন। লাইসেন্স কী থাকলে নিচে বসান।</p>
           <ActivateForm />
         </>
       )}
