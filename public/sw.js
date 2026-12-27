@@ -1,5 +1,5 @@
 /*
- * Dokan Hisab service worker.
+ * PIN Store (দোকান হিসাব) service worker.
  *
  * Why this is not "cache everything, forever":
  *  - Pages (HTML) are NETWORK-FIRST. A cache-first page keeps pointing at JS files that a new deploy
@@ -19,6 +19,8 @@ const NAV_TIMEOUT_MS = 4000;
 const BASE = new URL(self.registration.scope).pathname;
 const BASE_NO_SLASH = BASE.replace(/\/$/, '');
 const ROUTES = ['', 'products/', 'pos/', 'parties/', 'purchases/', 'reports/', 'settings/'].map((r) => BASE + r);
+// App icons and manifest, kept so the installed app shows its logo offline.
+const BRAND = ['manifest.webmanifest', 'favicon.ico', 'icons/pin-store.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'].map((p) => BASE + p);
 const STATIC_RE = /\/_next\/static\/[^"'\s\\)<>]+/g;
 
 self.addEventListener('install', (event) => {
@@ -50,6 +52,16 @@ async function precache() {
         await shell.put(url, res);
       } catch {
         /* offline while installing: the page is cached the first time it is visited */
+      }
+    })
+  );
+  await Promise.all(
+    BRAND.map(async (url) => {
+      try {
+        const res = await fetch(url, { cache: 'reload' });
+        if (res.ok) await shell.put(url, res);
+      } catch {
+        /* cached at runtime instead */
       }
     })
   );
