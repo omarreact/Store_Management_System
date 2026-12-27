@@ -19,10 +19,14 @@ let busy = false;
 let lastOutcome: SyncState | null = null;
 let lastOutcomeAt = 0;
 
-/** Remember a failure, dated from when its attempt started: an upload that succeeds elsewhere meanwhile counts as newer. */
-function setOutcome(o: SyncState, attemptStartedAt: number) {
+/**
+ * Remember a failure with the moment it became true. needs-login is dated from the start of the attempt (an upload
+ * that succeeds elsewhere during silent renewal is newer); an upload error is dated when it happened, because the
+ * upload may first wait for another tab's backup, and a failure after that wait is newer than that backup.
+ */
+function setOutcome(o: SyncState, at: number) {
   lastOutcome = o;
-  lastOutcomeAt = attemptStartedAt;
+  lastOutcomeAt = at;
   return o;
 }
 
@@ -86,7 +90,7 @@ export async function tryCloudBackup(force = false): Promise<'busy' | void> {
   } catch (e) {
     failures += 1;
     nextTryAt = Date.now() + Math.min(MAX_BACKOFF_MS, 30_000 * 2 ** (failures - 1));
-    setSync(setOutcome({ status: 'error', error: e instanceof Error ? e.message : 'ব্যাকআপ ব্যর্থ' }, attemptStartedAt));
+    setSync(setOutcome({ status: 'error', error: e instanceof Error ? e.message : 'ব্যাকআপ ব্যর্থ' }, Date.now()));
   } finally {
     busy = false;
   }

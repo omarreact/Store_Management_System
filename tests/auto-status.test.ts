@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mocks for everything tryCloudBackup touches, so the status logic can be tested on its own.
-const state: { token: string; pending: number; lastSync: string; onRenew?: () => Promise<void> } = {
+const state: { token: string; pending: number; lastSync: string; onRenew?: () => Promise<void>; onSync?: () => Promise<void> } = {
   token: '',
   pending: 1,
   lastSync: '2026-12-27T00:00:00.000Z',
@@ -16,7 +16,9 @@ vi.mock('@/lib/google-sheets', () => ({
     return '';
   },
 }));
-vi.mock('@/lib/sheets', () => ({ getLastSyncedAt: () => state.lastSync, syncBackup: async () => {} }));
+vi.mock('@/lib/sheets', () => ({ getLastSyncedAt: () => state.lastSync, syncBackup: async () => {
+    await state.onSync?.();
+  } }));
 vi.mock('@/lib/store-service', () => ({
   getSettings: async () => ({ spreadsheetId: 'sheet-1', autoBackup: true }),
   reconcileStock: async () => {},
@@ -74,5 +76,21 @@ describe('cloud backup status', () => {
     state.onRenew = undefined;
     await tryCloudBackup();
     expect(useAppStore.getState().sync.status).toBe('pending');
+  });
+
+  it('keeps an upload error that happened after waiting for another tab\'s backup', async () => {
+    state.token = 'valid';
+    // While this tab waits for the cross-tab lock, another tab finishes a backup; then this upload fails.
+    state.onSync = async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      state.lastSync = new Date().toISOString();
+      await new Promise((r) => setTimeout(r, 5));
+      throw new Error('quota exceeded');
+    };
+    await tryCloudBackup(true);
+    expect(useAppStore.getState().sync.status).toBe('error');
+    state.onSync = undefined;
+    await tryCloudBackup(); // inside the retry backoff
+    expect(useAppStore.getState().sync.status).toBe('error');
   });
 });
