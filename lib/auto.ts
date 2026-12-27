@@ -13,6 +13,7 @@ let failures = 0;
 let nextTryAt = 0;
 let lastUploadAt = 0;
 let busy = false;
+let lastError = '';
 
 const setSync = (s: Parameters<ReturnType<typeof useAppStore.getState>['setSync']>[0]) => useAppStore.getState().setSync(s);
 
@@ -34,7 +35,7 @@ export async function tryCloudBackup(force = false): Promise<'busy' | void> {
     const now = Date.now();
     // Unsent changes are waiting for the next allowed attempt: say so instead of "up to date".
     // During retry backoff keep showing the error (and its reason); otherwise unsent changes just wait for the next slot.
-    if (!force && now < nextTryAt) return;
+    if (!force && now < nextTryAt) return setSync({ status: 'error', error: lastError });
     if (!force && now - lastUploadAt < MIN_GAP_MS) return setSync({ status: 'pending', lastSyncedAt: getLastSyncedAt() });
 
     if (settings.spreadsheetId && !getGoogleAccessToken()) {
@@ -52,7 +53,8 @@ export async function tryCloudBackup(force = false): Promise<'busy' | void> {
   } catch (e) {
     failures += 1;
     nextTryAt = Date.now() + Math.min(MAX_BACKOFF_MS, 30_000 * 2 ** (failures - 1));
-    setSync({ status: 'error', error: e instanceof Error ? e.message : 'ব্যাকআপ ব্যর্থ' });
+    lastError = e instanceof Error ? e.message : 'ব্যাকআপ ব্যর্থ';
+    setSync({ status: 'error', error: lastError });
   } finally {
     busy = false;
   }

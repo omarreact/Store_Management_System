@@ -22,17 +22,21 @@ let identityLoad:Promise<void>|null=null;
 function loadGoogleIdentity(){
   if(window.google?.accounts?.oauth2)return Promise.resolve();
   if(identityLoad)return identityLoad;
-  identityLoad=new Promise<void>((resolve,reject)=>{
+  const attempt:Promise<void>=new Promise<void>((resolve,reject)=>{
     document.querySelectorAll('script[data-google-identity]').forEach(el=>el.remove());
     const script=document.createElement('script');
     script.src='https://accounts.google.com/gsi/client';script.async=true;script.defer=true;script.dataset.googleIdentity='1';
-    const fail=()=>{clearTimeout(timer);script.remove();identityLoad=null;reject(new Error('Google sign-in library লোড হয়নি'))};
+    // Detach handlers once settled, and only clear the shared slot if it still holds THIS attempt,
+    // so a late event from a timed-out script can never cancel a newer load.
+    const settle=()=>{clearTimeout(timer);script.onload=null;script.onerror=null};
+    const fail=()=>{settle();script.remove();if(identityLoad===attempt)identityLoad=null;reject(new Error('Google sign-in library লোড হয়নি'))};
     const timer=setTimeout(fail,10000);
-    script.onload=()=>{clearTimeout(timer);resolve()};
+    script.onload=()=>{settle();resolve()};
     script.onerror=fail;
     document.head.appendChild(script);
   });
-  return identityLoad;
+  identityLoad=attempt;
+  return attempt;
 }
 const SCOPE='openid email https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/drive.file';
 const KEY_CONNECTED='mudi-google-connected',KEY_HINT='mudi-google-hint';
