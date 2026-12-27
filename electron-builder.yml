@@ -22,7 +22,6 @@ win:
     - target: nsis
       arch: [x64]
   icon: desktop/icon.ico
-  publisherName: PINCODE IT
 nsis:
   oneClick: false
   perMachine: false
