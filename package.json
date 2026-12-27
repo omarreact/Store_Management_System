@@ -12,7 +12,7 @@
     "build:static": "node scripts/build-static.mjs"
   },
   "dependencies": {
-    "@hookform/resolvers": "^3.10.0",
+    "@hookform/resolvers": "^7.0.27",
     "@noble/ed25519": "^3.3.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@vercel/blob": "^3.0.1",
