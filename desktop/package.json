@@ -1,0 +1,13 @@
+{
+  "name": "pinstore-desktop",
+  "productName": "PIN Store",
+  "version": "1.0.0",
+  "description": "PIN Store — দোকান হিসাব. Shop management for Windows by PINCODE IT.",
+  "author": "PINCODE IT <pincodeit.com.bd@gmail.com>",
+  "homepage": "https://store.pincodeit.com",
+  "main": "main.cjs",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

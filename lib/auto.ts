@@ -1,5 +1,6 @@
 import { db } from '@/db/database';
 import { ensureDailyAutoBackup } from '@/lib/backup';
+import { ensureDailyFolderBackup } from '@/lib/folder-backup';
 import { silentGoogleReconnect, getGoogleAccessToken } from '@/lib/google-sheets';
 import { getLastSyncedAt, syncBackup } from '@/lib/sheets';
 import { getSettings, reconcileStock } from '@/lib/store-service';
@@ -87,6 +88,7 @@ export function startAutomation(): () => void {
       await navigator.storage?.persist?.();
       await reconcileStock();
       await ensureDailyAutoBackup();
+      await ensureDailyFolderBackup().catch((e) => console.error('folder backup failed', e));
     } catch (e) {
       console.error('startup maintenance failed', e);
     }
@@ -94,6 +96,8 @@ export function startAutomation(): () => void {
   })();
 
   const timer = setInterval(() => void tryCloudBackup(), TICK_MS);
+  // The Windows app often stays open for days: check the daily folder backup every hour too.
+  const folderTimer = setInterval(() => void ensureDailyFolderBackup().catch(() => {}), 60 * 60_000);
   const onOnline = () => void tryCloudBackup();
   const onHidden = () => {
     if (document.visibilityState === 'hidden') void tryCloudBackup();
@@ -103,6 +107,7 @@ export function startAutomation(): () => void {
   return () => {
     stopped = true;
     clearInterval(timer);
+    clearInterval(folderTimer);
     window.removeEventListener('online', onOnline);
     document.removeEventListener('visibilitychange', onHidden);
   };

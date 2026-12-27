@@ -14,6 +14,8 @@ import type { ShopSettings } from '@/types';
 import { Button, Card, Field, Input, PageTitle } from '@/components/ui';
 import { pageInfo } from './shared';
 import { DriveBackupPanel } from './drive-backup-panel';
+import { LicensePanel } from '@/components/license-gate';
+import { FolderBackupPanel } from './folder-backup-panel';
 
 export function SettingsPage(){
   const settings=useLiveQuery(()=>getSettings(),[])??{id:'shop',shopName:'আমার মুদি দোকান',phone:'',address:'',currency:'৳',language:'bn',darkMode:false} as ShopSettings;
@@ -161,7 +163,9 @@ export function SettingsPage(){
         </div>
       </Card>
     </div>
+    <LicensePanel/>
     <Protection/>
+    <FolderBackupPanel/>
     <DriveBackupPanel />
     <Card className="space-top">
       <div className="section-head"><h2>গোপনীয়তা ও ডেটা</h2></div>

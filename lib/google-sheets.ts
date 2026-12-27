@@ -1,6 +1,7 @@
 import { db } from '@/db/database';
 import { getSettings } from '@/lib/store-service';
 import { BACKUP_SCHEMA_VERSION, createAutoBackup, parseBackup, replaceAllData } from '@/lib/backup';
+import { desktop } from '@/lib/desktop';
 import type { Product, Party, Sale, Purchase, LedgerEntry, StockMovement, MessageLog, ShopSettings } from '@/types';
 
 type SheetTable = 'products'|'sales'|'purchases'|'parties'|'ledger'|'stockMovements'|'stockBatches'|'messageLogs'|'settings';
@@ -38,12 +39,14 @@ function loadGoogleIdentity(){
   identityLoad=attempt;
   return attempt;
 }
-const SCOPE='openid email https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/drive.file';
+// drive.file only: access to files PIN Store itself creates (its backup spreadsheet and Drive backups). The Sheets API
+// accepts it for those files. No 'restricted'/'sensitive' scopes = no heavy Google security review for a commercial app.
+export const SCOPE='openid email https://www.googleapis.com/auth/drive.file';
 const KEY_CONNECTED='mudi-google-connected',KEY_HINT='mudi-google-hint';
 const store=()=>{try{return window.localStorage}catch{return undefined}};
 /** Remember (on this device only) that the shop connected Google, so the app can renew the short-lived token silently. */
 export function rememberGoogleAccount(email?:string){const ls=store();if(!ls)return;ls.setItem(KEY_CONNECTED,'1');if(email)ls.setItem(KEY_HINT,email)}
-export function forgetGoogleAccount(){accessToken='';expiresAt=0;const ls=store();ls?.removeItem(KEY_CONNECTED);ls?.removeItem(KEY_HINT)}
+export function forgetGoogleAccount(){accessToken='';expiresAt=0;void desktop()?.google.signOut().catch(()=>{});const ls=store();ls?.removeItem(KEY_CONNECTED);ls?.removeItem(KEY_HINT)}
 export function wasGoogleConnected(){return store()?.getItem(KEY_CONNECTED)==='1'}
 /**
  * Renew the access token without any screen (Google 'prompt: none'). Returns '' when Google needs the
@@ -51,6 +54,9 @@ export function wasGoogleConnected(){return store()?.getItem(KEY_CONNECTED)==='1
  */
 export async function silentGoogleReconnect(clientId:string):Promise<string>{
   const live=getGoogleAccessToken();if(live)return live;
+  // Windows app: the desktop shell keeps an encrypted refresh token and renews without any window.
+  const d=desktop();
+  if(d){const t=await d.google.getToken(false).catch(()=>null);if(!t)return '';accessToken=t.access_token;expiresAt=Date.now()+(t.expires_in??3500)*1000;return accessToken}
   if(!clientId.trim()||!wasGoogleConnected())return '';
   try{await loadGoogleIdentity()}catch{return ''}
   return new Promise<string>(resolve=>{
@@ -68,6 +74,13 @@ export async function silentGoogleReconnect(clientId:string):Promise<string>{
   });
 }
 export async function connectGoogle(clientId:string){
+  const d=desktop();
+  if(d){
+    // Google blocks sign-in inside embedded apps: the desktop shell opens the system browser (loopback + PKCE).
+    const t=await d.google.getToken(true);
+    if(!t)throw new Error('Google login বন্ধ হয়েছে');
+    accessToken=t.access_token;expiresAt=Date.now()+(t.expires_in??3500)*1000;rememberGoogleAccount();return accessToken;
+  }
   if(!clientId.trim())throw new Error('Google Sheets সংযোগটি অ্যাপের পরিচালকের সেটআপ করা বাকি। দোকানের ব্যবহারকারীকে OAuth Client ID দিতে হবে না।');
   await loadGoogleIdentity();
   return new Promise<string>((resolve,reject)=>{

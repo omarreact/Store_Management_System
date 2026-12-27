@@ -22,7 +22,16 @@ const nextConfig = {
           trailingSlash: true,
           images: { unoptimized: true },
         }
-      : {}),
+      : {
+          // Old bookmarks: the shop app moved from / to /app/ (static hosts get the same rules from .htaccess).
+          async redirects() {
+            return ["pos", "products", "purchases", "parties", "reports", "settings"].map((p) => ({
+              source: `/${p}`,
+              destination: `/app/${p}`,
+              permanent: true,
+            }));
+          },
+        }),
 };
 
 export default nextConfig;
