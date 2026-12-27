@@ -15,6 +15,8 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-24.04
+    env:
+      HAS_FTP: ${{ secrets.CPANEL_FTP_SERVER != '' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -29,16 +31,16 @@ jobs:
       - run: TZ=Asia/Dhaka npm test
 
       # Static export for a domain root (see next.config.mjs). Output goes to ./out
-      - run: npm run build
-        env:
-          STATIC_EXPORT: "true"
+      - run: npm run build:static
 
       - name: Check build output
-        run: test -f out/index.html && test -f out/.htaccess && test -f out/sw.js && test -f out/404.html
+        run: test -f out/app/index.html && test -f out/index.html && test -f out/.htaccess && test -f out/sw.js && test -f out/404.html
 
       # The FTP account's home folder must be the site's document root
       # (public_html). Credentials come from repository secrets.
       - name: Upload to cPanel over FTPS
+        # Skipped (not failed) until the CPANEL_FTP_* secrets are added: the live site runs on Vercel.
+        if: ${{ env.HAS_FTP == 'true' }}
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.CPANEL_FTP_SERVER }}

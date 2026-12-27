@@ -43,7 +43,7 @@ export function Dashboard() {
         title={`${greeting()}!`}
         subtitle={pageInfo.dashboard[1]}
         action={
-          <Link href="/pos" className="btn">
+          <Link href="/app/pos" className="btn">
             <Plus size={17} />
             নতুন বিক্রয়
           </Link>
@@ -59,7 +59,7 @@ export function Dashboard() {
         <Card>
           <div className="section-head">
             <h2>সাম্প্রতিক বিক্রয়</h2>
-            <Link href="/reports">
+            <Link href="/app/reports">
               সব রিপোর্ট <ChevronRight size={14} style={{ display: 'inline', verticalAlign: 'middle' }} />
             </Link>
           </div>
@@ -98,7 +98,7 @@ export function Dashboard() {
                 <Copy size={14} /> {copied ? 'কপি হয়েছে' : 'তালিকা কপি'}
               </button>
             ) : (
-              <Link href="/products">পণ্য দেখুন</Link>
+              <Link href="/app/products">পণ্য দেখুন</Link>
             )}
           </div>
           {restock.length ? (
@@ -126,7 +126,7 @@ export function Dashboard() {
                 <Hourglass size={17} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6 }} />
                 মেয়াদ শেষ হচ্ছে
               </h2>
-              <Link href="/products">পণ্য দেখুন</Link>
+              <Link href="/app/products">পণ্য দেখুন</Link>
             </div>
             {expiring.slice(0, 6).map(({ product: p, daysLeft }) => (
               <div className="alert-row" key={p.id}>

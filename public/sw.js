@@ -10,14 +10,16 @@
  *
  * Bump VERSION only if this file's own caching rules change; normal deploys need no bump.
  */
-const VERSION = 'v2';
+const VERSION = 'v3'; // v3: the shop app moved to /app/, the site root is now the sales page
 const SHELL = `mudi-shell-${VERSION}`;
 const ASSETS = `mudi-assets-${VERSION}`;
 const NAV_TIMEOUT_MS = 4000;
 
-// Works on a domain root ("/") and on a sub-path (GitHub Pages: "/Store_Management_System/").
-const BASE = new URL(self.registration.scope).pathname;
-const BASE_NO_SLASH = BASE.replace(/\/$/, '');
+// SITE = folder sw.js is served from: "/" on a domain root, "/Store_Management_System/" on GitHub Pages.
+// The shop app lives under SITE + "app/"; the rest of the site (sales pages, /api) is left to the network.
+const SITE = new URL('./', self.location).pathname;
+const SITE_NO_SLASH = SITE.replace(/\/$/, '');
+const BASE = SITE + 'app/';
 const ROUTES = ['', 'products/', 'pos/', 'parties/', 'purchases/', 'reports/', 'settings/'].map((r) => BASE + r);
 const STATIC_RE = /\/_next\/static\/[^"'\s\\)<>]+/g;
 
@@ -46,7 +48,7 @@ async function precache() {
         // Never store a redirected answer: browsers refuse to use it for a navigation.
         if (!res.ok || res.redirected) return;
         const html = await res.clone().text();
-        for (const m of html.matchAll(STATIC_RE)) found.add(BASE_NO_SLASH + m[0]);
+        for (const m of html.matchAll(STATIC_RE)) found.add(SITE_NO_SLASH + m[0]);
         await shell.put(url, res);
       } catch {
         /* offline while installing: the page is cached the first time it is visited */
@@ -137,7 +139,11 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin === self.location.origin) {
     if (url.pathname.endsWith('/sw.js')) return; // always from the network so updates are noticed
-    if (request.mode === 'navigate') return event.respondWith(navigate(request));
+    if (url.pathname.startsWith(SITE + 'api/')) return; // license checks must never be answered from cache
+    if (request.mode === 'navigate') {
+      if (!url.pathname.startsWith(BASE) && url.pathname + '/' !== BASE) return; // sales pages: plain network
+      return event.respondWith(navigate(request));
+    }
     if (url.pathname.includes('/_next/static/')) return event.respondWith(cacheFirst(request, ASSETS));
     return event.respondWith(networkFirst(request));
   }

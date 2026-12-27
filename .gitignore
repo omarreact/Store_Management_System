@@ -9,3 +9,9 @@ coverage/
 .tsbuildinfo
 
 *.tsbuildinfo
+.api-parked
+
+dist/
+desktop/out/
+desktop/config.json
+desktop/node_modules/

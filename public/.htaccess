@@ -3,6 +3,12 @@ Options -Indexes
 AddType application/manifest+json .webmanifest
 ErrorDocument 404 /404.html
 
+# The shop app moved from / to /app/ (Dec 2026): keep old bookmarks working.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(pos|products|purchases|parties|reports|settings)/?$ /app/$1/ [R=301,L]
+</IfModule>
+
 # Everything below is wrapped in <IfModule>: if the host lacks a module the rule is skipped
 # instead of turning the whole site into a 500 error.
 

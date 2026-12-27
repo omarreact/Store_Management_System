@@ -190,7 +190,7 @@ export function Reports() {
       <Card className="space-top">
         <div className="section-head">
           <h2>কম স্টকের পণ্য</h2>
-          <Link className="muted" href="/products">
+          <Link className="muted" href="/app/products">
             ইনভেন্টরি
           </Link>
         </div>

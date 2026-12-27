@@ -1,0 +1,38 @@
+# Windows build of PIN Store. The app folder is ./desktop (its own tiny package.json: only electron-updater),
+# so none of the website's node_modules end up in the installer. CI copies the static export to desktop/out.
+appId: com.pincodeit.pinstore
+# Electron is downloaded by electron-builder itself; it is not a dependency of the website.
+electronVersion: 45.8.2
+productName: PIN Store
+copyright: Copyright © 2026 PINCODE IT
+directories:
+  app: desktop
+  output: dist/desktop
+  buildResources: desktop/build
+asar: true
+files:
+  - main.cjs
+  - preload.cjs
+  - config.json
+  - icon.ico
+  - out/**/*
+  - "!out/**/*.map"
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: desktop/icon.ico
+  publisherName: PINCODE IT
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  shortcutName: PIN Store
+  artifactName: PIN-Store-Setup.${ext}
+  deleteAppDataOnUninstall: false
+publish:
+  provider: github
+  owner: omarreact
+  repo: Store_Management_System
+  releaseType: release
