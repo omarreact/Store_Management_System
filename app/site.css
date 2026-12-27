@@ -1,0 +1,137 @@
+/*
+ * Sales site. Subject: the shopkeeper's red cloth khata (ledger) that PIN Store replaces.
+ * One bold element (the ruled ledger page in the hero); everything else is quiet paper and ink.
+ */
+.site {
+  --paper: #ffffff;
+  --rule: #d9e6f2;
+  --margin: #e0675c;
+  --ink: #1f2a44;
+  --ink-soft: #55607a;
+  --cloth: #a3262a;
+  --go: #0a7c74;
+  --go-dark: #08635d;
+  --wash: #f4f8fb;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Hind Siliguri', system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.65;
+  min-height: 100vh;
+}
+.site a { color: var(--go); }
+.site :focus-visible { outline: 3px solid #f2b84b; outline-offset: 2px; border-radius: 4px; }
+.site h1, .site h2, .site h3 { font-family: 'Tiro Bangla', 'Hind Siliguri', serif; font-weight: 400; color: var(--ink); line-height: 1.25; margin: 0; }
+.site h1 { font-size: clamp(2.3rem, 5vw, 3.6rem); letter-spacing: -0.01em; }
+.site h2 { font-size: clamp(1.7rem, 3vw, 2.2rem); }
+.site h3 { font-size: 1.25rem; }
+.site p { margin: 0; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+.measure { max-width: 62ch; }
+.en { display: block; color: var(--ink-soft); font-size: 0.86em; }
+
+/* header / footer */
+.site-head { border-bottom: 1px solid var(--rule); }
+.site-head .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; padding-bottom: 14px; }
+.logo { display: flex; align-items: center; gap: 10px; color: var(--ink) !important; text-decoration: none; }
+.logo b { font-size: 18px; line-height: 1; font-family: Inter, 'Hind Siliguri', sans-serif; font-weight: 800; letter-spacing: -.02em; }
+.logo .brand-logo { flex: none; filter: drop-shadow(0 4px 10px rgba(0, 182, 185, .25)); }
+.logo small { display: block; color: var(--ink-soft); font-size: 12px; }
+.site-nav { display: flex; align-items: center; gap: 20px; font-size: 15px; }
+.site-nav a { text-decoration: none; color: var(--ink-soft); }
+.site-nav a:hover { color: var(--ink); }
+.site-foot { border-top: 1px solid var(--rule); margin-top: 96px; padding: 32px 0 48px; font-size: 14px; color: var(--ink-soft); }
+.site-foot .wrap { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.site-foot nav { display: flex; gap: 18px; flex-wrap: wrap; }
+.site-foot a { color: var(--ink-soft); }
+
+/* buttons */
+.cta { display: inline-flex; align-items: center; gap: 10px; background: var(--go); color: #fff !important; text-decoration: none; border: 0; border-radius: 8px; padding: 14px 22px; font: 600 17px 'Hind Siliguri', sans-serif; cursor: pointer; }
+.cta:hover { background: var(--go-dark); }
+.cta[disabled] { opacity: .55; cursor: not-allowed; }
+.cta.quiet { background: transparent; color: var(--ink) !important; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.cta.quiet:hover { background: var(--wash); }
+.cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 56px; align-items: center; padding: 72px 0 40px; }
+.hero .lede { font-size: 1.15rem; color: var(--ink-soft); margin: 22px 0 30px; max-width: 46ch; }
+.hero .fine { margin-top: 18px; font-size: 14px; color: var(--ink-soft); }
+
+/* the khata page */
+.khata { position: relative; background: var(--paper); border-radius: 4px 10px 10px 4px; padding: 26px 26px 22px 62px;
+  background-image: linear-gradient(to bottom, transparent 43px, var(--rule) 43px, var(--rule) 44px, transparent 44px);
+  background-size: 100% 44px; background-position: 0 18px;
+  box-shadow: 0 1px 0 #e9eef4, 0 22px 50px -24px rgba(31, 42, 68, .45); transform: rotate(-1.2deg); }
+.khata::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 22px; border-radius: 4px 0 0 4px;
+  background: repeating-linear-gradient(90deg, #8f1f23 0 2px, var(--cloth) 2px 5px); }
+.khata::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50px; width: 2px; background: var(--margin); opacity: .8; }
+.khata-title { display: flex; justify-content: space-between; align-items: baseline; height: 44px; font-family: 'Tiro Bangla', serif; font-size: 20px; }
+.khata-title span { font-family: 'Hind Siliguri'; font-size: 14px; color: var(--ink-soft); }
+.khata table { width: 100%; border-collapse: collapse; font-size: 16px; }
+.khata th { text-align: left; font-weight: 600; color: var(--ink-soft); font-size: 13px; height: 44px; padding: 0; border: 0; }
+.khata td { height: 44px; padding: 0; border: 0; white-space: nowrap; }
+.khata td.num, .khata th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.khata .due { color: var(--cloth); }
+.khata tr.total td { font-weight: 700; border-top: 2px solid var(--ink); }
+.khata .stamp { position: absolute; right: 22px; bottom: -18px; transform: rotate(-8deg); border: 2px solid var(--go); color: var(--go); border-radius: 6px; padding: 2px 10px; font-size: 13px; font-weight: 700; background: #fff; }
+
+/* sections */
+.band { padding: 80px 0 0; }
+.band > .wrap > h2 { margin-bottom: 10px; }
+.band .intro { color: var(--ink-soft); margin-bottom: 36px; max-width: 60ch; }
+.ledger-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.ledger-list li { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 28px; padding: 22px 0; border-bottom: 1px solid var(--rule); }
+.ledger-list h3 { font-size: 1.2rem; }
+.ledger-list p { color: var(--ink-soft); max-width: 62ch; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+.two p + p { margin-top: 12px; }
+.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-top: 2px solid var(--ink); }
+.steps li { counter-increment: s; padding: 18px 20px 0 0; }
+.steps li::before { content: counter(s, bengali); display: block; font-family: 'Tiro Bangla', serif; font-size: 2rem; color: var(--cloth); line-height: 1.2; margin-bottom: 6px; }
+.steps b { display: block; }
+.steps span { color: var(--ink-soft); font-size: 15px; }
+
+/* cash memo (pricing) */
+.memo { max-width: 460px; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 2px; padding: 26px 28px 24px; position: relative;
+  -webkit-mask: radial-gradient(circle 7px at 50% 100%, transparent 98%, #000) 0 0 / 22px 100% repeat-x; mask: radial-gradient(circle 7px at 50% 100%, transparent 98%, #000) 0 0 / 22px 100% repeat-x; padding-bottom: 38px; }
+.memo-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1.5px dashed var(--ink-soft); padding-bottom: 12px; margin-bottom: 12px; }
+.memo-head h2 { font-size: 1.5rem; }
+.memo-head span { font-size: 13px; color: var(--ink-soft); }
+.memo-line { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.memo-total { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid var(--ink); margin-top: 10px; padding-top: 12px; font-weight: 700; font-size: 1.3rem; }
+.memo ul { margin: 14px 0 20px; padding-left: 20px; color: var(--ink-soft); font-size: 15px; }
+.memo ul li { margin: 4px 0; }
+.memo .cta { width: 100%; justify-content: center; }
+.note { font-size: 14px; color: var(--ink-soft); margin-top: 12px; }
+.error-text { color: var(--cloth); font-size: 15px; margin-top: 10px; }
+
+/* faq */
+.faq details { border-bottom: 1px solid var(--rule); padding: 16px 0; }
+.faq summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: '+'; color: var(--ink-soft); font-size: 22px; line-height: 1; }
+.faq details[open] summary::after { content: '–'; }
+.faq details p { color: var(--ink-soft); margin-top: 10px; max-width: 66ch; }
+
+/* legal + simple pages */
+.page { padding: 56px 0 0; }
+.page h1 { font-size: clamp(2rem, 4vw, 2.6rem); margin-bottom: 8px; }
+.page .updated { color: var(--ink-soft); font-size: 14px; margin-bottom: 32px; }
+.prose h2 { font-size: 1.35rem; margin: 32px 0 8px; }
+.prose p, .prose li { color: #2f3a55; max-width: 70ch; }
+.prose p + p { margin-top: 10px; }
+.prose ul { padding-left: 22px; }
+.keybox { font: 600 clamp(1.1rem, 3.2vw, 1.6rem) ui-monospace, Menlo, Consolas, monospace; letter-spacing: .06em; background: var(--wash); border: 1.5px dashed var(--ink); padding: 18px 20px; border-radius: 6px; display: inline-block; margin: 18px 0; user-select: all; }
+
+@media (max-width: 860px) {
+  .hero { grid-template-columns: 1fr; padding-top: 44px; gap: 40px; }
+  .khata { transform: none; padding-left: 50px; }
+  .khata::after { left: 38px; }
+  .khata table { font-size: 14px; }
+  .two { grid-template-columns: 1fr; gap: 28px; }
+  .steps { grid-template-columns: 1fr 1fr; row-gap: 20px; }
+  .ledger-list li { grid-template-columns: 1fr; gap: 6px; }
+  .site-nav .hide-sm { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .site * { transition: none !important; } }

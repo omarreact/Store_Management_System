@@ -16,6 +16,8 @@ concurrency:
 
 jobs:
   build:
+    # Off unless the repository variable ENABLE_PAGES is 'true' (GitHub Pages is not set up for this repo).
+    if: ${{ vars.ENABLE_PAGES == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +28,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: TZ=Asia/Dhaka npm test
-      - run: npm run build
+      - run: npm run build:static
         env:
           GITHUB_PAGES: "true"
       - run: touch out/.nojekyll

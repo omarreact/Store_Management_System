@@ -1,14 +1,15 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
-import { Providers } from '@/components/providers';
 
 const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 const title = 'PIN Store — দোকান হিসাব';
-const description = 'অফলাইনে চলা মুদি দোকানের হিসাব: বিক্রি, স্টক, কেনা ও বাকি এক জায়গায়। by PINCODE IT';
+const fullTitle = 'PIN Store — দোকান হিসাব | Shop management for Windows';
+const description =
+  'PIN Store (দোকান হিসাব) by PINCODE IT: POS, stock, purchases, dues and reports for small shops. Works offline on Windows, backs up automatically.';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://store.pincodeit.com'),
-  title: { default: title, template: '%s · PIN Store' },
+  title: { default: fullTitle, template: '%s | PIN Store' },
   description,
   applicationName: 'PIN Store',
   authors: [{ name: 'PINCODE IT', url: 'https://pincodeit.com' }],
@@ -44,9 +45,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="bn">
-      <body>
-        <Providers>{children}</Providers>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

@@ -18,13 +18,13 @@ import { BrandLogo } from '@/components/brand-logo';
 type Page = 'dashboard' | 'products' | 'pos' | 'parties' | 'purchases' | 'reports' | 'settings';
 
 const nav = [
-  { id: 'dashboard', label: 'ড্যাশবোর্ড', href: '/', icon: Home },
-  { id: 'pos', label: 'বিক্রয় / POS', href: '/pos', icon: ShoppingCart },
-  { id: 'products', label: 'পণ্য ও স্টক', href: '/products', icon: Boxes },
-  { id: 'purchases', label: 'ক্রয়', href: '/purchases', icon: ShoppingBag },
-  { id: 'parties', label: 'পার্টি ও বাকি', href: '/parties', icon: Users },
-  { id: 'reports', label: 'রিপোর্ট', href: '/reports', icon: BarChart3 },
-  { id: 'settings', label: 'সেটিংস', href: '/settings', icon: Settings },
+  { id: 'dashboard', label: 'ড্যাশবোর্ড', href: '/app', icon: Home },
+  { id: 'pos', label: 'বিক্রয় / POS', href: '/app/pos', icon: ShoppingCart },
+  { id: 'products', label: 'পণ্য ও স্টক', href: '/app/products', icon: Boxes },
+  { id: 'purchases', label: 'ক্রয়', href: '/app/purchases', icon: ShoppingBag },
+  { id: 'parties', label: 'পার্টি ও বাকি', href: '/app/parties', icon: Users },
+  { id: 'reports', label: 'রিপোর্ট', href: '/app/reports', icon: BarChart3 },
+  { id: 'settings', label: 'সেটিংস', href: '/app/settings', icon: Settings },
 ] as const;
 
 /** Keep the browser / installed-app bar colour in step with the app's own dark-mode switch. */
@@ -34,7 +34,7 @@ function setThemeColor(dark: boolean) {
 }
 
 export function StoreApp({ page }: { page: Page }) {
-  const pathname = usePathname();
+  const pathname = (usePathname() || '/app').replace(/\/$/, '') || '/app';
   const online = useAppStore((s) => s.online);
   const sync = useAppStore((s) => s.sync);
   const updateReady = useAppStore((s) => s.updateReady);
@@ -85,7 +85,7 @@ export function StoreApp({ page }: { page: Page }) {
               <Link
                 key={item.id}
                 onClick={() => setMenuOpen(false)}
-                className={`nav-link ${pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href)) ? 'active' : ''}`}
+                className={`nav-link ${pathname === item.href || (item.href !== '/app' && pathname.startsWith(item.href)) ? 'active' : ''}`}
                 href={item.href}
               >
                 <item.icon size={18} />
@@ -131,7 +131,7 @@ export function StoreApp({ page }: { page: Page }) {
                 )}
               </div>
               {sync.status !== 'idle' && sync.status !== 'not-configured' && (
-                <Link href="/settings" className="status" title={sync.error ?? ''}>
+                <Link href="/app/settings" className="status" title={sync.error ?? ''}>
                   <Cloud size={14} />
                   {sync.status === 'syncing' && 'ব্যাকআপ চলছে…'}
                   {sync.status === 'ok' && (sync.lastSyncedAt ?? getLastSyncedAt() ? 'ব্যাকআপ আপ-টু-ডেট' : 'ব্যাকআপ প্রস্তুত')}

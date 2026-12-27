@@ -1,10 +1,10 @@
 import { useId } from 'react';
 
-/** PIN Store mark, drawn inline so it shows offline without a network request. */
+/** PIN Store mark, drawn inline so it shows offline without a network request. Pass title="" when text beside it already names the app. */
 export function BrandLogo({ size = 42, title = 'PIN Store' }: { size?: number; title?: string }) {
   const id = `pin-grad-${useId().replace(/:/g, '')}`;
   return (
-    <svg width={size} height={size} viewBox="0 0 128 128" role="img" aria-label={title} className="brand-logo">
+    <svg width={size} height={size} viewBox="0 0 128 128" {...(title ? { role: 'img', 'aria-label': title } : { 'aria-hidden': true })} className="brand-logo">
       <defs>
         <linearGradient id={id} x1="0.12" y1="0" x2="0.8" y2="1">
           <stop offset="0" stopColor="#00E894" />

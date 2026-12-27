@@ -24,15 +24,15 @@ jobs:
       - run: TZ=Asia/Dhaka npm test
       - run: TZ=UTC npm test
       # Build exactly what gets deployed to cPanel, and check the files the host needs.
-      - run: npm run build
-        env:
-          STATIC_EXPORT: 'true'
+      - run: npm run build:static
       - name: Check build output
         run: |
           test -f out/index.html
           test -f out/.htaccess
           test -f out/sw.js
           test -f out/404.html
-          for r in products pos parties purchases reports settings; do test -f out/$r/index.html; done
+          test -f out/app/index.html
+          for r in products pos parties purchases reports settings; do test -f out/app/$r/index.html; done
+          for r in pricing download terms privacy refund support checkout/success; do test -f out/$r/index.html; done
       - name: Security audit (production dependencies)
         run: npm audit --omit=dev --audit-level=critical

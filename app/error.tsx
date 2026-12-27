@@ -12,7 +12,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
       <p style={{ color: '#5b6b61' }}>আপনার দোকানের তথ্য এই ডিভাইসে নিরাপদ আছে। পেজটি আবার চালু করুন।</p>
       <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 18 }}>
         <button className="btn" onClick={() => reset()}>আবার চেষ্টা করুন</button>
-        <button className="btn secondary" onClick={() => (window.location.href = '/')}>হোম</button>
+        <button className="btn secondary" onClick={() => (window.location.href = (process.env.NEXT_PUBLIC_BASE_PATH ?? '') + '/app/')}>হোম</button>
       </div>
     </div>
   );
