@@ -127,3 +127,21 @@ describe('review fixes', () => {
     expect(() => parseBackup(partial)).toThrow();
   });
 });
+
+describe('restore marks data for cloud backup (review fix)', () => {
+  it('a restore leaves one pending sync row even if the queue was empty before', async () => {
+    await seed();
+    const text = JSON.stringify(await buildBackup());
+    await db.syncQueue.clear();
+    await importBackupText(text);
+    const q = await db.syncQueue.toArray();
+    expect(q).toHaveLength(1);
+    expect(q[0].action).toBe('restore');
+  });
+
+  it('a rejected backup does not mark anything', async () => {
+    await db.syncQueue.clear();
+    await expect(importBackupText('{"schemaVersion":2,"data":{"products":[{"name":1}]}}')).rejects.toThrow();
+    expect(await db.syncQueue.count()).toBe(0);
+  });
+});

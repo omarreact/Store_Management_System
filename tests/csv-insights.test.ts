@@ -146,3 +146,28 @@ describe('local day', () => {
     expect(localDay(d.toISOString())).toBe('2026-12-20');
   });
 });
+
+describe('partial csv update (review fix)', () => {
+  it('a file with only some columns keeps every other field of an existing product', async () => {
+    const pid = await saveProduct({ name: 'Oil', barcode: 'OIL1', category: 'তেল', unit: 'liter', purchasePrice: 170, sellPrice: 180, stockQty: 12, minStockLevel: 6, expiryDate: '2027-06-30' });
+    const r = await importProductsCsv('name,sellPrice\nOil,185');
+    expect(r.problems).toEqual([]);
+    expect(r.updated).toBe(1);
+    const oil = (await db.products.get(pid))!;
+    expect(oil.sellPrice).toBe(185);
+    expect(oil).toMatchObject({ barcode: 'OIL1', category: 'তেল', unit: 'liter', purchasePrice: 170, minStockLevel: 6, expiryDate: '2027-06-30', stockQty: 12 });
+  });
+
+  it('empty cells in a present column keep the current value; filled cells change it', async () => {
+    const pid = await saveProduct({ name: 'Sugar', barcode: 'S1', category: 'চিনি', unit: 'kg', purchasePrice: 120, sellPrice: 130, stockQty: 5, minStockLevel: 2 });
+    await importProductsCsv('name,barcode,category,unit,purchasePrice,sellPrice,minStockLevel\nSugar,,,,125,,3');
+    const sugar = (await db.products.get(pid))!;
+    expect(sugar).toMatchObject({ barcode: 'S1', category: 'চিনি', unit: 'kg', purchasePrice: 125, sellPrice: 130, minStockLevel: 3, stockQty: 5 });
+  });
+
+  it('new products still get defaults for missing columns', async () => {
+    await importProductsCsv('name,sellPrice\nSalt,25');
+    const salt = (await db.products.toArray()).find((p) => p.name === 'Salt')!;
+    expect(salt).toMatchObject({ unit: 'pcs', category: 'অন্যান্য', minStockLevel: 5, sellPrice: 25 });
+  });
+});

@@ -45,7 +45,7 @@ const esc = (v: unknown) => {
 };
 
 export const PRODUCT_COLUMNS = ['name', 'barcode', 'category', 'unit', 'purchasePrice', 'sellPrice', 'stockQty', 'minStockLevel', 'expiryDate'] as const;
-type Column = (typeof PRODUCT_COLUMNS)[number];
+export type Column = (typeof PRODUCT_COLUMNS)[number];
 
 /** UTF-8 with BOM so Excel shows Bangla correctly. */
 export function productsToCsv(products: Product[]) {
@@ -93,7 +93,14 @@ const toNumber = (v: string) => {
 export type CsvProblem = { line: number; message: string };
 
 /** Turns CSV text into validated products. Bad rows are reported (with their line number), never silently dropped. */
-export function parseProductsCsv(text: string): { rows: { line: number; product: ProductInput }[]; problems: CsvProblem[] } {
+export type CsvProductRow = {
+  line: number;
+  product: ProductInput;
+  /** Columns that were in the file AND had a value on this row. Only these may change an existing product. */
+  provided: Column[];
+};
+
+export function parseProductsCsv(text: string): { rows: CsvProductRow[]; problems: CsvProblem[] } {
   const table = parseCsv(text);
   if (table.length < 2) return { rows: [], problems: [{ line: 1, message: 'ফাইলে কোনো সারি নেই' }] };
   const header = table[0].map(n);
@@ -105,7 +112,7 @@ export function parseProductsCsv(text: string): { rows: { line: number; product:
   if (index.name < 0) return { rows: [], problems: [{ line: 1, message: 'প্রথম সারিতে "name" বা "পণ্যের নাম" কলাম থাকতে হবে' }] };
 
   const unitDict = Object.fromEntries(Object.entries(UNITS).map(([k, v]) => [n(k), v]));
-  const rows: { line: number; product: ProductInput }[] = [];
+  const rows: CsvProductRow[] = [];
   const problems: CsvProblem[] = [];
   table.slice(1).forEach((cells, i) => {
     const line = i + 2;
@@ -129,7 +136,8 @@ export function parseProductsCsv(text: string): { rows: { line: number; product:
     const parsed = productSchema.safeParse(candidate);
     if (!parsed.success) return void problems.push({ line, message: parsed.error.issues[0]?.message ?? 'ভুল তথ্য' });
     if (candidate.expiryDate && Number.isNaN(Date.parse(candidate.expiryDate))) return void problems.push({ line, message: 'মেয়াদের তারিখ YYYY-MM-DD হতে হবে' });
-    rows.push({ line, product: parsed.data });
+    const provided = PRODUCT_COLUMNS.filter((c) => get(c) !== '');
+    rows.push({ line, product: parsed.data, provided });
   });
   return { rows, problems };
 }

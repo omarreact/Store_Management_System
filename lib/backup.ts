@@ -1,5 +1,5 @@
 import { db } from '@/db/database';
-import { getSettings, reconcileStock } from '@/lib/store-service';
+import { getSettings, markDirty, reconcileStock } from '@/lib/store-service';
 import type { AutoBackup } from '@/types';
 
 /** Data tables included in every backup (JSON file, Google Sheets, automatic snapshots). */
@@ -71,6 +71,7 @@ export function parseBackup(text: string): BackupFile {
  *  2. a snapshot of the CURRENT data is saved on this device (restorable from Settings)
  *  3. replacement is one transaction (all or nothing)
  *  4. FIFO batches are reconciled afterwards (also fixes v1 files that carry no batches)
+ *  5. the data is marked changed, so automatic cloud backup uploads the restored state
  */
 export async function importBackupText(text: string) {
   const backup = parseBackup(text);
@@ -84,7 +85,7 @@ export async function importBackup(file: File) {
 
 /** Shared by JSON restore, auto-snapshot restore and Google Sheets restore. */
 export async function replaceAllData(data: Record<string, unknown[]>) {
-  await db.transaction('rw', [...BACKUP_TABLES.map((t) => db[t]), db.settings] as never, async () => {
+  await db.transaction('rw', [...BACKUP_TABLES.map((t) => db[t]), db.settings, db.syncQueue] as never, async () => {
     for (const name of BACKUP_TABLES) {
       const rows = data[name];
       // A table missing from the file (e.g. stockBatches in a v1 backup) is emptied: it is rebuilt by reconcileStock.
@@ -95,6 +96,9 @@ export async function replaceAllData(data: Record<string, unknown[]>) {
       await db.settings.clear();
       await db.settings.bulkPut(data.settings as never[]);
     }
+    // The data just changed wholesale: the cloud copy is now out of date, so the next automatic
+    // backup must upload it even if nothing was pending before the restore.
+    await markDirty('restore');
   });
   await reconcileStock();
 }
