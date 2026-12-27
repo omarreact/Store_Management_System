@@ -10,7 +10,7 @@
  *
  * Bump VERSION only if this file's own caching rules change; normal deploys need no bump.
  */
-const VERSION = 'v3'; // v3: the shop app moved to /app/, the site root is now the sales page
+const VERSION = 'v4'; // v3: shop app moved to /app/; v4: precache survives trailing-slash redirects
 const SHELL = `mudi-shell-${VERSION}`;
 const ASSETS = `mudi-assets-${VERSION}`;
 const NAV_TIMEOUT_MS = 4000;
@@ -45,11 +45,14 @@ async function precache() {
     ROUTES.map(async (url) => {
       try {
         const res = await fetch(url, { cache: 'reload' });
-        // Never store a redirected answer: browsers refuse to use it for a navigation.
-        if (!res.ok || res.redirected) return;
-        const html = await res.clone().text();
+        if (!res.ok) return;
+        const html = await res.text();
         for (const m of html.matchAll(STATIC_RE)) found.add(SITE_NO_SLASH + m[0]);
-        await shell.put(url, res);
+        // Hosts differ on trailing slashes (Vercel: /app/pos, Apache: /app/pos/), so the fetch may be redirected.
+        // Browsers refuse a redirected response for a navigation: store a fresh copy instead, under both URLs.
+        const copy = () => new Response(html, { status: 200, headers: { 'Content-Type': res.headers.get('Content-Type') || 'text/html; charset=utf-8' } });
+        await shell.put(url, copy());
+        if (res.redirected && res.url !== new URL(url, self.location.origin).href) await shell.put(res.url, copy());
       } catch {
         /* offline while installing: the page is cached the first time it is visited */
       }
