@@ -21,8 +21,8 @@ const setSync = (s: Parameters<ReturnType<typeof useAppStore.getState>['setSync'
  * something changed, the shop is online and a backup target is configured, and after a failure it
  * waits (30s, 1m, 2m ... max 15m) instead of hammering Google.
  */
-export async function tryCloudBackup(force = false) {
-  if (busy) return;
+export async function tryCloudBackup(force = false): Promise<'busy' | void> {
+  if (busy) return 'busy';
   busy = true;
   try {
     if (!navigator.onLine) return setSync({ status: 'offline' });
@@ -32,11 +32,13 @@ export async function tryCloudBackup(force = false) {
     const pending = (await db.syncQueue.count()) > 0;
     if (!pending && !force) return setSync({ status: 'ok', lastSyncedAt: getLastSyncedAt() });
     const now = Date.now();
-    if (!force && (now < nextTryAt || now - lastUploadAt < MIN_GAP_MS)) return;
+    // Unsent changes are waiting for the next allowed attempt: say so instead of "up to date".
+    if (!force && (now < nextTryAt || now - lastUploadAt < MIN_GAP_MS)) return setSync({ status: 'pending', lastSyncedAt: getLastSyncedAt() });
 
     if (settings.spreadsheetId && !getGoogleAccessToken()) {
       const token = await silentGoogleReconnect(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || settings.googleClientId || '');
-      if (!token) return setSync({ status: 'needs-login' });
+      // The Apps Script URL needs no Google sign-in: fall back to it instead of stopping.
+      if (!token && !settings.sheetsEndpoint) return setSync({ status: 'needs-login' });
     }
 
     setSync({ status: 'syncing', error: undefined });

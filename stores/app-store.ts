@@ -4,7 +4,7 @@ import type { Product } from '@/types';
 
 type CartRow = { product: Product; quantity: number };
 
-export type SyncStatus = 'idle' | 'syncing' | 'ok' | 'error' | 'offline' | 'needs-login' | 'not-configured';
+export type SyncStatus = 'idle' | 'syncing' | 'ok' | 'pending' | 'error' | 'offline' | 'needs-login' | 'not-configured';
 export type SyncState = { status: SyncStatus; lastSyncedAt?: string; error?: string };
 
 type State = {

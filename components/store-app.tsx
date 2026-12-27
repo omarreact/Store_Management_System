@@ -118,6 +118,7 @@ export function StoreApp({ page }: { page: Page }) {
                   <Cloud size={14} />
                   {sync.status === 'syncing' && 'ব্যাকআপ চলছে…'}
                   {sync.status === 'ok' && (sync.lastSyncedAt ?? getLastSyncedAt() ? 'ব্যাকআপ আপ-টু-ডেট' : 'ব্যাকআপ প্রস্তুত')}
+                  {sync.status === 'pending' && 'নতুন তথ্য ব্যাকআপের অপেক্ষায়'}
                   {sync.status === 'error' && 'ব্যাকআপ ব্যর্থ'}
                   {sync.status === 'offline' && 'ব্যাকআপ অপেক্ষায়'}
                   {sync.status === 'needs-login' && 'Google-এ আবার সংযোগ দিন'}

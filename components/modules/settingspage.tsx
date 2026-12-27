@@ -29,7 +29,9 @@ export function SettingsPage(){
 
   async function save(){const latest=await getSettings();await db.settings.put({...current,autoBackup:latest.autoBackup});await markDirty('settings.save');setForm(undefined);setNotice('দোকানের সেটিংস সংরক্ষিত হয়েছে')}
   async function selectSpreadsheet(id:string){
-    const updated={...current,spreadsheetId:id||undefined};
+    // The form snapshot may hold an old autoBackup value (changed since in the protection panel): keep the stored one.
+    const latest=await getSettings();
+    const updated={...current,autoBackup:latest.autoBackup,spreadsheetId:id||undefined};
     await db.settings.put(updated);
     await markDirty('settings.save');
     setForm(updated);

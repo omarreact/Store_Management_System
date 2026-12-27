@@ -1,6 +1,6 @@
 import { db } from '@/db/database';
 import { getSettings } from '@/lib/store-service';
-import { backupSpreadsheet, getGoogleAccessToken } from '@/lib/google-sheets';
+import { backupSpreadsheet, getGoogleAccessToken, silentGoogleReconnect } from '@/lib/google-sheets';
 import { BACKUP_TABLES } from '@/lib/backup';
 
 // Backup file helpers live in lib/backup.ts; re-exported here so existing imports keep working.
@@ -25,7 +25,15 @@ let inflight: Promise<{ sent: true; via: string }> | null = null;
  *   sale made while the upload is running is kept and sent by the next run (it used to be wiped by clear()).
  */
 export function syncBackup() {
-  if (!inflight) inflight = run().finally(() => (inflight = null));
+  // navigator.locks is shared by every tab of this site, so two open tabs never upload at the same time
+  // (a slow upload of an older snapshot could otherwise overwrite a newer one).
+  const locked = async (): Promise<Awaited<ReturnType<typeof run>>> => {
+    if (typeof navigator === 'undefined' || !navigator.locks) return run();
+    let out!: Awaited<ReturnType<typeof run>>;
+    await navigator.locks.request('dokan-cloud-backup', async () => { out = await run(); });
+    return out;
+  };
+  if (!inflight) inflight = locked().finally(() => (inflight = null));
   return inflight;
 }
 
@@ -33,7 +41,8 @@ async function run() {
   if (!navigator.onLine) throw new Error('ইন্টারনেট সংযোগ নেই');
   const startedAt = new Date().toISOString();
   const settings = await getSettings();
-  const token = getGoogleAccessToken();
+  // An expired (1-hour) Google token is renewed silently, for the manual button as well as automatic backups.
+  const token = getGoogleAccessToken() || (settings.spreadsheetId ? await silentGoogleReconnect(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || settings.googleClientId || '') : '');
   let via: string;
 
   if (token && settings.spreadsheetId) {
