@@ -33,7 +33,9 @@ export async function tryCloudBackup(force = false): Promise<'busy' | void> {
     if (!pending && !force) return setSync({ status: 'ok', lastSyncedAt: getLastSyncedAt() });
     const now = Date.now();
     // Unsent changes are waiting for the next allowed attempt: say so instead of "up to date".
-    if (!force && (now < nextTryAt || now - lastUploadAt < MIN_GAP_MS)) return setSync({ status: 'pending', lastSyncedAt: getLastSyncedAt() });
+    // During retry backoff keep showing the error (and its reason); otherwise unsent changes just wait for the next slot.
+    if (!force && now < nextTryAt) return;
+    if (!force && now - lastUploadAt < MIN_GAP_MS) return setSync({ status: 'pending', lastSyncedAt: getLastSyncedAt() });
 
     if (settings.spreadsheetId && !getGoogleAccessToken()) {
       const token = await silentGoogleReconnect(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || settings.googleClientId || '');

@@ -16,7 +16,24 @@ const SHEETS:SheetTable[]=['products','sales','purchases','parties','ledger','st
 const HEADERS:Record<SheetTable,string[]>={products:['id','name','barcode','category','unit','purchasePrice','sellPrice','stockQty','minStockLevel','expiryDate','createdAt','updatedAt'],sales:['id','receiptNo','customerId','items','subtotal','discount','total','paid','due','paymentMethod','createdAt','returnedAt','returnReason'],purchases:['id','supplierId','items','total','paid','due','createdAt'],parties:['id','name','phone','type','openingBalance','notes','createdAt'],ledger:['id','partyId','kind','amount','direction','note','referenceId','createdAt'],stockMovements:['id','productId','quantity','type','note','createdAt'],stockBatches:['id','productId','quantity','unitCost','receivedAt','expiryDate','purchaseId','note'],messageLogs:['id','partyId','message','createdAt'],settings:['id','shopName','phone','address','currency','language','darkMode','sheetsEndpoint','googleClientId','spreadsheetId','autoBackup']};
 let accessToken='';let expiresAt=0;
 export function getGoogleAccessToken(){return Date.now()<expiresAt?accessToken:'';}
-function loadGoogleIdentity(){return new Promise<void>((resolve,reject)=>{if(window.google?.accounts?.oauth2){resolve();return}const existing=document.querySelector<HTMLScriptElement>('script[data-google-identity]');const script=existing??document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;script.defer=true;script.dataset.googleIdentity='1';script.onload=()=>resolve();script.onerror=()=>reject(new Error('Google sign-in library লোড হয়নি'));if(!existing)document.head.appendChild(script)})}
+// One shared load attempt with a timeout. A failed <script> never fires 'load' again, so on error or
+// timeout the tag is removed and the next call starts a fresh one instead of waiting forever.
+let identityLoad:Promise<void>|null=null;
+function loadGoogleIdentity(){
+  if(window.google?.accounts?.oauth2)return Promise.resolve();
+  if(identityLoad)return identityLoad;
+  identityLoad=new Promise<void>((resolve,reject)=>{
+    document.querySelectorAll('script[data-google-identity]').forEach(el=>el.remove());
+    const script=document.createElement('script');
+    script.src='https://accounts.google.com/gsi/client';script.async=true;script.defer=true;script.dataset.googleIdentity='1';
+    const fail=()=>{clearTimeout(timer);script.remove();identityLoad=null;reject(new Error('Google sign-in library লোড হয়নি'))};
+    const timer=setTimeout(fail,10000);
+    script.onload=()=>{clearTimeout(timer);resolve()};
+    script.onerror=fail;
+    document.head.appendChild(script);
+  });
+  return identityLoad;
+}
 const SCOPE='openid email https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/drive.file';
 const KEY_CONNECTED='mudi-google-connected',KEY_HINT='mudi-google-hint';
 const store=()=>{try{return window.localStorage}catch{return undefined}};
