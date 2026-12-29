@@ -488,10 +488,13 @@ async function applyStockDelta(p: Product, quantity: number, note: string, times
   const productId = p.id!;
 
   if (quantity > 0) {
-    // Positive adjustment — create a new batch at current purchase price
+    // Positive adjustment — create a new batch at current purchase price. If older stock has no
+    // (or too little) batch behind it, cover that too, so POS can sell every unit the product shows.
+    const batched = (await db.stockBatches.where('productId').equals(productId).toArray()).reduce((t, b) => t + b.quantity, 0);
+    const shortfall = Math.max(0, round3(p.stockQty - batched));
     await db.stockBatches.add({
       productId,
-      quantity,
+      quantity: round3(quantity + shortfall),
       unitCost: p.purchasePrice || 0,
       receivedAt: timestamp,
       note: note || 'ম্যানুয়াল বাড়ানো',
@@ -557,7 +560,7 @@ export async function reconcileStock(): Promise<number> {
 
     for (const p of products) {
       if (!p.id) continue;
-      const list = (byProduct.get(p.id) ?? []).sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
+      const list = (byProduct.get(p.id) ?? []).sort((a, b) => (a.receivedAt ?? '').localeCompare(b.receivedAt ?? ''));
       const sum = round3(list.reduce((n, b) => n + b.quantity, 0));
       const stock = round3(p.stockQty);
       if (Math.abs(sum - stock) < 0.0005) continue;

@@ -17,10 +17,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
     const stopAutomation = startAutomation();
 
     if ('serviceWorker' in navigator) {
-      const hadController = Boolean(navigator.serviceWorker.controller);
-      // A new service worker took over: tell the user instead of reloading under their feet (the POS cart lives in memory).
+      // The very first install also fires 'controllerchange'; skip only that one. Every later takeover is
+      // a new version: tell the user instead of reloading under their feet (the POS cart lives in memory).
+      let skipNext = !navigator.serviceWorker.controller;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (hadController) setUpdateReady(true);
+        if (skipNext) skipNext = false;
+        else setUpdateReady(true);
       });
       void navigator.serviceWorker.register(`${BASE}/sw.js`, { scope: `${BASE}/` }).then((reg) => reg.update().catch(() => {})).catch(console.error);
     }

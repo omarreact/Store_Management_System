@@ -111,7 +111,9 @@ const KEEP: Record<AutoBackup['reason'], number> = { daily: 7, 'pre-restore': 5,
 const DAILY_AFTER_MS = 20 * 60 * 60 * 1000;
 
 async function hasAnyData() {
-  return (await db.products.count()) + (await db.sales.count()) + (await db.parties.count()) > 0;
+  // Any backed-up table counts: purchase history alone is still worth a safety copy.
+  for (const t of BACKUP_TABLES) if ((await (db[t] as unknown as { count: () => Promise<number> }).count()) > 0) return true;
+  return false;
 }
 
 export async function createAutoBackup(reason: AutoBackup['reason']): Promise<number | undefined> {

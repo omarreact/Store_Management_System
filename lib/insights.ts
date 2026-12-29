@@ -30,7 +30,10 @@ export function restockSuggestions(
   const out: Restock[] = [];
   for (const p of products) {
     if (!p.id) continue;
-    const perDay = (sold.get(p.id) ?? 0) / windowDays;
+    // A product added 3 days ago has only 3 days of sales: dividing by 30 would hide a fast seller.
+    const ageDays = p.createdAt ? (now.getTime() - new Date(p.createdAt).getTime()) / DAY : windowDays;
+    const days = Math.min(windowDays, Math.max(1, Number.isFinite(ageDays) ? ageDays : windowDays));
+    const perDay = (sold.get(p.id) ?? 0) / days;
     const daysLeft = perDay > 0 ? p.stockQty / perDay : null;
     const low = p.stockQty <= p.minStockLevel;
     const runningOut = daysLeft !== null && daysLeft < urgentDays;

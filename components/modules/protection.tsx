@@ -80,7 +80,7 @@ export function Protection() {
             />
             পরিবর্তনের পর নিজে নিজে ব্যাকআপ নিন
           </label>
-          <Button className="secondary" disabled={busy || !configured} onClick={() => void run(async () => { await tryCloudBackup(true); return 'ব্যাকআপ চেষ্টা সম্পন্ন — অবস্থা উপরে দেখুন'; })}>
+          <Button className="secondary" disabled={busy || !configured} onClick={() => void run(async () => { return (await tryCloudBackup(true)) === 'busy' ? 'একটি ব্যাকআপ এখন চলছে — একটু পরে আবার দেখুন' : 'ব্যাকআপ চেষ্টা সম্পন্ন — অবস্থা উপরে দেখুন'; })}>
             <CloudUpload size={16} /> এখনই ব্যাকআপ
           </Button>
         </div>
