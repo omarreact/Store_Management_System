@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import '@/app/site.css';
 import { SELLER, SUPPORT_EMAIL } from '@/lib/site';
+import { BrandLogo } from '@/components/brand-logo';
 
 export function SiteShell({ children }: { children: ReactNode }) {
   return (
@@ -11,9 +12,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
       <header className="site-head">
         <div className="wrap">
           <Link href="/" className="logo" aria-label="PIN Store home">
-            <span className="logo-mark" aria-hidden>
-              দ
-            </span>
+            <BrandLogo size={40} title="" />
             <span>
               <b>PIN Store</b>
               <small>দোকান হিসাব</small>

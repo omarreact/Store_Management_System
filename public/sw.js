@@ -1,5 +1,5 @@
 /*
- * Dokan Hisab service worker.
+ * PIN Store (দোকান হিসাব) service worker.
  *
  * Why this is not "cache everything, forever":
  *  - Pages (HTML) are NETWORK-FIRST. A cache-first page keeps pointing at JS files that a new deploy
@@ -10,7 +10,7 @@
  *
  * Bump VERSION only if this file's own caching rules change; normal deploys need no bump.
  */
-const VERSION = 'v4'; // v3: shop app moved to /app/; v4: precache survives trailing-slash redirects
+const VERSION = 'v4'; // v3: shop app moved to /app/; v4: precache survives trailing-slash redirects, PIN Store icons precached
 const SHELL = `mudi-shell-${VERSION}`;
 const ASSETS = `mudi-assets-${VERSION}`;
 const NAV_TIMEOUT_MS = 4000;
@@ -21,6 +21,8 @@ const SITE = new URL('./', self.location).pathname;
 const SITE_NO_SLASH = SITE.replace(/\/$/, '');
 const BASE = SITE + 'app/';
 const ROUTES = ['', 'products/', 'pos/', 'parties/', 'purchases/', 'reports/', 'settings/'].map((r) => BASE + r);
+// App icons and manifest live at the site root (not under app/); kept so the installed app shows its logo offline.
+const BRAND = ['manifest.webmanifest', 'favicon.ico', 'icons/pin-store.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'].map((p) => SITE + p);
 const STATIC_RE = /\/_next\/static\/[^"'\s\\)<>]+/g;
 
 self.addEventListener('install', (event) => {
@@ -55,6 +57,16 @@ async function precache() {
         if (res.redirected && res.url !== new URL(url, self.location.origin).href) await shell.put(res.url, copy());
       } catch {
         /* offline while installing: the page is cached the first time it is visited */
+      }
+    })
+  );
+  await Promise.all(
+    BRAND.map(async (url) => {
+      try {
+        const res = await fetch(url, { cache: 'reload' });
+        if (res.ok) await shell.put(url, res);
+      } catch {
+        /* cached at runtime instead */
       }
     })
   );

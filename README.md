@@ -1,6 +1,23 @@
-# দোকান হিসাব — Grocery Store Management
+<p align="center"><img src="public/icons/pin-store.svg" width="96" alt="PIN Store logo"></p>
+
+# PIN Store — দোকান হিসাব
+
+**by [PINCODE IT](https://pincodeit.com)** · live at [store.pincodeit.com](https://store.pincodeit.com)
 
 An offline-first Bangla grocery / mudi dokan manager built with Next.js App Router, TypeScript, Tailwind CSS, Dexie (IndexedDB), Zustand, React Hook Form + Zod, and jsPDF. The browser database is the live source of truth. No shop login or server database is required.
+
+## Brand
+
+| | |
+|---|---|
+| Name | **PIN Store** (Bangla: দোকান হিসাব), by PINCODE IT |
+| Brand gradient | `#00E894` → `#00D5A3` → `#00B6B9` (PINCODE IT colours) |
+| UI primary | `#0A7C74` (teal, readable white text on buttons); hover `#08635D` |
+| Dark background | `#0B1716` |
+| Fonts | Hind Siliguri (Bangla), Inter (Latin) |
+| Logo | `public/icons/pin-store.svg` (hexagon + shopfront); inline in `components/brand-logo.tsx` |
+| App icons | `public/icons/icon-*.png`, `maskable-*.png`, `apple-touch-icon.png`, `public/favicon.ico` |
+| Share image | `public/og-image.png` (1200×630) |
 
 ## Architecture
 

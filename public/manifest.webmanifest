@@ -1,1 +1,51 @@
-{"name": "PIN Store — দোকান হিসাব", "short_name": "PIN Store", "description": "অফলাইন-প্রথম মুদি দোকান ব্যবস্থাপনা", "id": "./", "start_url": "./app/", "scope": "./", "display": "standalone", "background_color": "#f7f8f5", "theme_color": "#176b4d", "lang": "bn", "icons": [{"src": "icons/store.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}, {"src": "icons/store.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable"}]}
+{
+  "name": "PIN Store — দোকান হিসাব",
+  "short_name": "PIN Store",
+  "description": "অফলাইনে চলা মুদি দোকানের হিসাব: বিক্রি, স্টক, কেনা ও বাকি — by PINCODE IT",
+  "id": "./",
+  "start_url": "./app/",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f6faf9",
+  "theme_color": "#0a7c74",
+  "lang": "bn",
+  "dir": "ltr",
+  "categories": [
+    "business",
+    "finance",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "icons/pin-store.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

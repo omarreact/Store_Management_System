@@ -13,6 +13,7 @@ import { Purchases } from '@/components/modules/purchases';
 import { Reports } from '@/components/modules/reports';
 import { SettingsPage } from '@/components/modules/settingspage';
 import { pageInfo } from '@/components/modules/shared';
+import { BrandLogo } from '@/components/brand-logo';
 
 type Page = 'dashboard' | 'products' | 'pos' | 'parties' | 'purchases' | 'reports' | 'settings';
 
@@ -25,6 +26,12 @@ const nav = [
   { id: 'reports', label: 'রিপোর্ট', href: '/app/reports', icon: BarChart3 },
   { id: 'settings', label: 'সেটিংস', href: '/app/settings', icon: Settings },
 ] as const;
+
+/** Keep the browser / installed-app bar colour in step with the app's own dark-mode switch. */
+function setThemeColor(dark: boolean) {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#0b1716' : '#0a7c74');
+}
 
 export function StoreApp({ page }: { page: Page }) {
   const pathname = (usePathname() || '/app').replace(/\/$/, '') || '/app';
@@ -40,7 +47,12 @@ export function StoreApp({ page }: { page: Page }) {
     setDark(isDark);
     if (isDark) document.documentElement.classList.add('theme-dark');
     else document.documentElement.classList.remove('theme-dark');
+    setThemeColor(isDark);
   }, []);
+
+  useEffect(() => {
+    document.title = page === 'dashboard' ? 'PIN Store — দোকান হিসাব' : `${pageInfo[page][0]} · PIN Store`;
+  }, [page]);
 
   const toggleDark = () => {
     setDark((v) => {
@@ -48,6 +60,7 @@ export function StoreApp({ page }: { page: Page }) {
       localStorage.setItem('mudi-dark', next ? '1' : '0');
       if (next) document.documentElement.classList.add('theme-dark');
       else document.documentElement.classList.remove('theme-dark');
+      setThemeColor(next);
       return next;
     });
   };
@@ -57,10 +70,10 @@ export function StoreApp({ page }: { page: Page }) {
       <div className="app-shell">
         <aside className={`sidebar ${menuOpen ? 'show' : ''}`}>
           <div className="brand">
-            <div className="brand-icon">দ</div>
+            <BrandLogo size={42} />
             <div>
-              <strong>দোকান হিসাব</strong>
-              <small>MUDI DOKAN MANAGER</small>
+              <strong>PIN Store</strong>
+              <small>দোকান হিসাব</small>
             </div>
             <button className="mobile-menu btn secondary small" onClick={() => setMenuOpen(false)} aria-label="Close menu">
               <X size={18} />
@@ -87,6 +100,9 @@ export function StoreApp({ page }: { page: Page }) {
             </b>
             <span>এই ডিভাইসেই সংরক্ষিত থাকে</span>
           </div>
+          <a className="made-by" href="https://pincodeit.com" target="_blank" rel="noopener noreferrer">
+            Made by <b>PINCODE IT</b>
+          </a>
         </aside>
         <main className="main">
           <header className="topbar">
@@ -94,8 +110,9 @@ export function StoreApp({ page }: { page: Page }) {
               <button className="mobile-menu btn secondary small" onClick={() => setMenuOpen(true)} aria-label="Open menu">
                 <Menu size={18} />
               </button>
+              <span className="mobile-brand"><BrandLogo size={28} /></span>
               <span className="crumb">
-                দোকান হিসাব <ChevronRight size={13} style={{ display: 'inline', verticalAlign: 'middle' }} /> {pageInfo[page][0]}
+                <span className="crumb-root">PIN Store <ChevronRight size={13} style={{ display: 'inline', verticalAlign: 'middle' }} /> </span>{pageInfo[page][0]}
               </span>
             </div>
             <div className="top-actions">

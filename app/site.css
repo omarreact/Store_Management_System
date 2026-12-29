@@ -9,8 +9,8 @@
   --ink: #1f2a44;
   --ink-soft: #55607a;
   --cloth: #a3262a;
-  --go: #176b4d;
-  --go-dark: #0f4f38;
+  --go: #0a7c74;
+  --go-dark: #08635d;
   --wash: #f4f8fb;
   background: var(--paper);
   color: var(--ink);
@@ -34,8 +34,8 @@
 .site-head { border-bottom: 1px solid var(--rule); }
 .site-head .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; padding-bottom: 14px; }
 .logo { display: flex; align-items: center; gap: 10px; color: var(--ink) !important; text-decoration: none; }
-.logo-mark { width: 34px; height: 40px; border-radius: 3px 6px 6px 3px; background: var(--cloth); color: #fff; display: grid; place-items: center; font-family: 'Tiro Bangla', serif; font-size: 20px; box-shadow: inset 5px 0 0 #7d1a1e; }
-.logo b { font-size: 18px; line-height: 1; }
+.logo b { font-size: 18px; line-height: 1; font-family: Inter, 'Hind Siliguri', sans-serif; font-weight: 800; letter-spacing: -.02em; }
+.logo .brand-logo { flex: none; filter: drop-shadow(0 4px 10px rgba(0, 182, 185, .25)); }
 .logo small { display: block; color: var(--ink-soft); font-size: 12px; }
 .site-nav { display: flex; align-items: center; gap: 20px; font-size: 15px; }
 .site-nav a { text-decoration: none; color: var(--ink-soft); }
