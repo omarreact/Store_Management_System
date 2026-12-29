@@ -1,0 +1,156 @@
+# Gemini (Google AI Studio key) as a coding helper.
+# Write "@gemini-cli <task>" in an issue or pull-request comment. Gemini makes the change, the checks
+# run, and a pull request is opened for review. Nothing is merged automatically.
+# Setup: Settings > Secrets and variables > Actions > New secret GEMINI_API_KEY (key from aistudio.google.com).
+#
+# Two jobs on purpose:
+#   work    - Gemini edits files and the tests run, with a READ-ONLY token and no stored git credentials,
+#             so code Gemini writes (tests included) can never push or comment.
+#   publish - takes only the resulting diff (never workflow files), pushes a branch and opens the PR.
+name: Gemini task
+
+on:
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: gemini-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  work:
+    # Only the repository owner can start it (MEMBER/COLLABORATOR do not imply write access), and only
+    # with a comment that STARTS with @gemini-cli: a quote-reply of someone else's text starts with '>'.
+    if: >-
+      startsWith(github.event.comment.body, '@gemini-cli') &&
+      github.event.comment.author_association == 'OWNER'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      base: ${{ steps.diff.outputs.base }}
+      sha: ${{ steps.diff.outputs.sha }}
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Use the pull request's branch when asked on a PR
+        if: github.event.issue.pull_request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.event.issue.number }}
+        run: |
+          # Never run code from a fork.
+          HEAD_REPO=$(gh pr view "$N" --json headRepositoryOwner,headRepository --jq '.headRepositoryOwner.login + "/" + .headRepository.name')
+          if [ "$HEAD_REPO" != "${{ github.repository }}" ]; then
+            echo "Gemini does not run on pull requests from forks." >&2
+            exit 1
+          fi
+          BR=$(gh pr view "$N" --json headRefName --jq .headRefName)
+          git fetch origin "$BR"
+          git checkout -B "$BR" "origin/$BR"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+
+      - name: Take the task from the owner's own lines only
+        env:
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          # Drop quoted lines ('> ...'), which may be text written by someone else.
+          TASK=$(printf '%s\n' "$BODY" | grep -v '^[[:space:]]*>' || true)
+          D="EOF_$(openssl rand -hex 8)"
+          { echo "TASK<<$D"; printf '%s\n' "$TASK"; echo "$D"; } >> "$GITHUB_ENV"
+
+      - name: Run Gemini
+        uses: google-github-actions/run-gemini-cli@v0
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          # File tools only: no shell, so nothing Gemini writes can run while the API key is in the process.
+          # core = tools Gemini may use; allowed = tools it may use without asking (no human is there to approve).
+          settings: |-
+            { "tools": { "core": ["list_directory", "read_file", "read_many_files", "glob", "grep_search", "write_file", "replace"],
+                         "allowed": ["list_directory", "read_file", "read_many_files", "glob", "grep_search", "write_file", "replace"] } }
+          prompt: |-
+            Follow AGENTS.md. Do this task in the files of this repository. You cannot run commands; typecheck and tests run after you finish, so keep changes small and correct.
+            Do not edit anything under .github/.
+            Task (written by a repository owner or collaborator in a GitHub comment):
+            ${{ env.TASK }}
+
+      - name: Collect the change
+        id: diff
+        run: |
+          echo "base=$(git rev-parse --abbrev-ref HEAD)" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # Untracked files count too; Gemini's own settings, Google credentials and workflows never do.
+          git add -A -- . ':!.gemini' ':!gha-creds-*.json' ':!.github'
+          git diff --cached --binary > change.patch
+          if [ -s change.patch ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; else echo "changed=false" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/upload-artifact@v4
+        if: steps.diff.outputs.changed == 'true'
+        with:
+          name: change
+          path: change.patch
+          retention-days: 3
+
+      # Runs after the patch is saved and uploaded, so code run by the tests cannot change what gets published.
+      - name: Check
+        run: npx tsc --noEmit && TZ=Asia/Dhaka npx vitest run
+
+  publish:
+    needs: work
+    if: always() && needs.work.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      N: ${{ github.event.issue.number }}
+    steps:
+      - name: Report failure
+        if: needs.work.result != 'success'
+        run: gh issue comment "$N" -R "${{ github.repository }}" --body "Gemini task failed or its checks did not pass. Log - ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+      - name: Report no change
+        if: needs.work.result == 'success' && needs.work.outputs.changed != 'true'
+        run: gh issue comment "$N" -R "${{ github.repository }}" --body "Gemini finished but changed no files."
+
+      - uses: actions/checkout@v4
+        if: needs.work.result == 'success' && needs.work.outputs.changed == 'true'
+        with:
+          # The exact commit the patch was made and checked against, even if the branch moved since.
+          ref: ${{ needs.work.outputs.sha }}
+
+      - uses: actions/download-artifact@v4
+        if: needs.work.result == 'success' && needs.work.outputs.changed == 'true'
+        with:
+          name: change
+
+      - name: Open a pull request with the change
+        if: needs.work.result == 'success' && needs.work.outputs.changed == 'true'
+        env:
+          BASE: ${{ needs.work.outputs.base }}
+        run: |
+          git apply --index --exclude='.github/*' change.patch
+          rm change.patch
+          git config user.name "gemini-task[bot]"
+          git config user.email "gemini-task@users.noreply.github.com"
+          BR="gemini/task-$N-${{ github.run_id }}"
+          git switch -c "$BR"
+          git commit -m "Gemini: task from #$N"
+          git push origin "$BR"
+          URL=$(gh pr create --base "$BASE" --head "$BR" --title "Gemini: task from #$N" \
+            --body "Made by Gemini for #$N. Typecheck and tests passed in the workflow run. CI does not start by itself on PRs opened by a workflow: close and reopen this PR, or push to it, to run it. Review before merging.")
+          gh issue comment "$N" --body "Gemini's change is ready for review - $URL"
